@@ -1,0 +1,301 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { ZodError } from "zod";
+import { parseMoney } from "@/lib/money";
+import { getDb } from "@/server/db/client";
+import { HttpError } from "@/server/http/errors";
+import { getAuthContext, setSessionCookie, clearSessionCookie } from "@/server/auth/session";
+import { login, logout, signup } from "@/server/services/auth";
+import { createFamily } from "@/server/services/families";
+import { acceptInvitation, createInvitation, revokeInvitation } from "@/server/services/invitations";
+import { changeRole, removeMember } from "@/server/services/members";
+import { createExpense } from "@/server/services/expenses";
+import { cancelRecurring, createRecurring } from "@/server/services/recurring";
+import { cancelMortgage, createMortgage } from "@/server/services/mortgages";
+
+function errorCode(error: unknown): string {
+  if (error instanceof HttpError) return error.code;
+  if (error instanceof ZodError) return "VALIDATION_FAILED";
+  if (error instanceof Error && /^[A-Z_]+$/.test(error.message)) return error.message;
+  console.error(error);
+  return "INTERNAL_ERROR";
+}
+
+function text(form: FormData, key: string): string {
+  return String(form.get(key) ?? "").trim();
+}
+
+function withError(path: string, error: unknown): never {
+  redirect(`${path}?error=${encodeURIComponent(errorCode(error))}`);
+}
+
+async function familyContext(path: string) {
+  const context = await getAuthContext();
+  if (!context) redirect(`/login?next=${encodeURIComponent(path)}`);
+  if (!context.membership) redirect("/onboarding");
+  return context;
+}
+
+export async function signupAction(form: FormData): Promise<void> {
+  let result: Awaited<ReturnType<typeof signup>>;
+  try {
+    result = await signup(getDb(), {
+      email: text(form, "email"),
+      displayName: text(form, "displayName"),
+      password: text(form, "password"),
+    });
+  } catch (error) {
+    withError("/signup", error);
+  }
+  await setSessionCookie(result.sessionId);
+  redirect("/onboarding");
+}
+
+export async function loginAction(form: FormData): Promise<void> {
+  const next = text(form, "next") || "/dashboard";
+  let result: Awaited<ReturnType<typeof login>>;
+  try {
+    result = await login(getDb(), {
+      email: text(form, "email"),
+      password: text(form, "password"),
+    });
+  } catch (error) {
+    withError("/login", error);
+  }
+  await setSessionCookie(result.sessionId);
+  redirect(next);
+}
+
+export async function logoutAction(): Promise<void> {
+  const context = await getAuthContext();
+  if (context) logout(getDb(), context.user.sessionId);
+  await clearSessionCookie();
+  redirect("/login");
+}
+
+export async function createFamilyAction(form: FormData): Promise<void> {
+  const context = await getAuthContext();
+  if (!context) redirect("/login");
+  try {
+    createFamily(getDb(), context.user.userId, {
+      name: text(form, "name"),
+      currency: text(form, "currency") || "EUR",
+    });
+  } catch (error) {
+    withError("/onboarding", error);
+  }
+  revalidatePath("/dashboard");
+  redirect("/dashboard");
+}
+
+export async function inviteAction(form: FormData): Promise<void> {
+  const context = await familyContext("/members");
+  if (context.membership?.role !== "admin") redirect("/members?error=ADMIN_ONLY");
+  try {
+    const invitation = createInvitation(
+      getDb(),
+      {
+        familyId: context.membership.familyId,
+        membershipId: context.membership.membershipId,
+      },
+      { email: text(form, "email") }
+    );
+    revalidatePath("/members");
+    redirect(`/members?inviteUrl=${encodeURIComponent(invitation.inviteUrl)}`);
+  } catch (error) {
+    if (error instanceof Error && error.message === "NEXT_REDIRECT") throw error;
+    withError("/members", error);
+  }
+}
+
+export async function revokeInviteAction(form: FormData): Promise<void> {
+  const context = await familyContext("/members");
+  if (context.membership?.role !== "admin") redirect("/members?error=ADMIN_ONLY");
+  try {
+    revokeInvitation(getDb(), context.membership.familyId, text(form, "invitationId"));
+  } catch (error) {
+    withError("/members", error);
+  }
+  revalidatePath("/members");
+  redirect("/members");
+}
+
+export async function acceptInviteAction(form: FormData): Promise<void> {
+  const token = text(form, "token");
+  const context = await getAuthContext();
+  let result: Awaited<ReturnType<typeof acceptInvitation>>;
+  try {
+    result = await acceptInvitation(
+      getDb(),
+      token,
+      {
+        displayName: text(form, "displayName") || undefined,
+        password: text(form, "password") || undefined,
+      },
+      context?.user.userId
+    );
+  } catch (error) {
+    withError(`/invite/${token}`, error);
+  }
+  if (result.sessionId) await setSessionCookie(result.sessionId);
+  redirect("/dashboard");
+}
+
+export async function changeRoleAction(form: FormData): Promise<void> {
+  const context = await familyContext("/members");
+  if (context.membership?.role !== "admin") redirect("/members?error=ADMIN_ONLY");
+  try {
+    changeRole(
+      getDb(),
+      context.membership.familyId,
+      text(form, "membershipId"),
+      text(form, "role") === "admin" ? "admin" : "member"
+    );
+  } catch (error) {
+    withError("/members", error);
+  }
+  revalidatePath("/members");
+  redirect("/members");
+}
+
+export async function removeMemberAction(form: FormData): Promise<void> {
+  const context = await familyContext("/members");
+  if (context.membership?.role !== "admin") redirect("/members?error=ADMIN_ONLY");
+  try {
+    removeMember(getDb(), context.membership.familyId, text(form, "membershipId"));
+  } catch (error) {
+    withError("/members", error);
+  }
+  revalidatePath("/members");
+  redirect("/members");
+}
+
+function collectSplit(
+  form: FormData,
+  participants: string[],
+  currency: string
+): { mode: "equal" | "amounts" | "percentages"; values?: Record<string, number> } {
+  const mode = (text(form, "splitMode") || "equal") as "equal" | "amounts" | "percentages";
+  if (mode === "equal") return { mode };
+  const values: Record<string, number> = {};
+  for (const participant of participants) {
+    const raw = text(form, `value_${participant}`);
+    if (!raw) continue;
+    values[participant] = mode === "amounts" ? parseMoney(raw, currency) : Number(raw);
+  }
+  return { mode, values };
+}
+
+function expensePayload(context: NonNullable<Awaited<ReturnType<typeof getAuthContext>>>, form: FormData) {
+  const participants = form.getAll("participants").map(String);
+  const currency = context.membership!.currency;
+  return {
+    description: text(form, "description"),
+    amountMinor: parseMoney(text(form, "amount"), currency),
+    expenseDate: text(form, "expenseDate"),
+    payerMembershipId: text(form, "payerMembershipId"),
+    participants,
+    split: collectSplit(form, participants, currency),
+  };
+}
+
+export async function createExpenseAction(form: FormData): Promise<void> {
+  const context = await familyContext("/expenses/new");
+  try {
+    createExpense(
+      getDb(),
+      {
+        familyId: context.membership!.familyId,
+        currency: context.membership!.currency,
+        membershipId: context.membership!.membershipId,
+      },
+      expensePayload(context, form)
+    );
+  } catch (error) {
+    withError("/expenses/new", error);
+  }
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  redirect("/expenses");
+}
+
+export async function createRecurringAction(form: FormData): Promise<void> {
+  const context = await familyContext("/recurring");
+  try {
+    createRecurring(
+      getDb(),
+      {
+        familyId: context.membership!.familyId,
+        currency: context.membership!.currency,
+        membershipId: context.membership!.membershipId,
+      },
+      {
+        ...expensePayload(context, form),
+        frequency: text(form, "frequency"),
+        startDate: text(form, "startDate"),
+        endDate: text(form, "endDate"),
+      }
+    );
+  } catch (error) {
+    withError("/recurring", error);
+  }
+  revalidatePath("/recurring");
+  revalidatePath("/dashboard");
+  redirect("/recurring");
+}
+
+export async function cancelRecurringAction(form: FormData): Promise<void> {
+  const context = await familyContext("/recurring");
+  try {
+    cancelRecurring(getDb(), context.membership!.familyId, text(form, "groupId"));
+  } catch (error) {
+    withError("/recurring", error);
+  }
+  revalidatePath("/recurring");
+  redirect("/recurring");
+}
+
+export async function createMortgageAction(form: FormData): Promise<void> {
+  const context = await familyContext("/mortgage");
+  const participants = form.getAll("participants").map(String);
+  try {
+    createMortgage(
+      getDb(),
+      {
+        familyId: context.membership!.familyId,
+        currency: context.membership!.currency,
+        membershipId: context.membership!.membershipId,
+      },
+      {
+        description: text(form, "description") || "Mortgage",
+        principalMinor: parseMoney(text(form, "principal"), context.membership!.currency),
+        taegBp: Math.round(Number(text(form, "taeg") || "0") * 100),
+        termMonths: Number(text(form, "termMonths")),
+        firstDueDate: text(form, "firstDueDate"),
+        amortizationPlan: text(form, "amortizationPlan"),
+        contributionBasis: text(form, "contributionBasis"),
+        payerMembershipId: text(form, "payerMembershipId"),
+        participants,
+        split: { mode: "equal" },
+      }
+    );
+  } catch (error) {
+    withError("/mortgage", error);
+  }
+  revalidatePath("/mortgage");
+  revalidatePath("/dashboard");
+  redirect("/mortgage");
+}
+
+export async function cancelMortgageAction(form: FormData): Promise<void> {
+  const context = await familyContext("/mortgage");
+  try {
+    cancelMortgage(getDb(), context.membership!.familyId, text(form, "mortgageId"));
+  } catch (error) {
+    withError("/mortgage", error);
+  }
+  revalidatePath("/mortgage");
+  redirect("/mortgage");
+}
