@@ -32,7 +32,8 @@ Environment:
 
 The container image is published to `ghcr.io/texano00/family-finance` (`latest`, `sha-*`, and
 release tags). See `docs/deployment.md` for the Docker Compose quickstart, upgrade, backup, and
-restore procedures.
+restore procedures. GHCR packages start private: set the package to public once (Packages →
+family-finance → Settings → Change visibility) or run `docker login ghcr.io` before pulling.
 
 ## Scripts
 

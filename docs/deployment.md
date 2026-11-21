@@ -14,6 +14,21 @@ The image is published to the GitHub Container Registry as
 
 Pin a version in production instead of `latest`.
 
+### Package visibility
+
+New GHCR packages are private. Either make the package public once:
+
+1. Open your GitHub profile → **Packages** → **family-finance** → **Package settings**.
+2. **Change visibility** → **Public**.
+
+Or authenticate before pulling:
+
+```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+```
+
+With a public package `docker compose pull` works without credentials.
+
 ## Quickstart
 
 ```bash
