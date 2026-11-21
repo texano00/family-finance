@@ -1,0 +1,291 @@
+import { z } from "zod";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import type { AppDatabase } from "@/server/db/client";
+import { expenseShares, expenses, memberships, users } from "@/server/db/schema";
+import { uuidv7 } from "@/server/db/ids";
+import { HttpError } from "@/server/http/errors";
+import { assertActiveMembership, assertOwnedFamily } from "@/server/repositories/scoped";
+import { splitSchema, computeShares } from "./splits";
+
+export const expenseInputSchema = z.object({
+  description: z.string().trim().min(1).max(200),
+  amountMinor: z.number().int().positive(),
+  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  payerMembershipId: z.string().min(1),
+  participants: z.array(z.string().min(1)).min(1),
+  split: splitSchema.default({ mode: "equal" }),
+});
+
+export type ExpenseInput = z.infer<typeof expenseInputSchema>;
+
+export interface ExpenseContext {
+  familyId: string;
+  currency: string;
+  membershipId: string;
+}
+
+function validateParticipants(db: AppDatabase, context: ExpenseContext, input: ExpenseInput) {
+  assertActiveMembership(db, context.familyId, input.payerMembershipId);
+  for (const participant of input.participants) {
+    assertActiveMembership(db, context.familyId, participant);
+  }
+}
+
+export function createExpense(
+  db: AppDatabase,
+  context: ExpenseContext,
+  rawInput: unknown
+): string {
+  const input = expenseInputSchema.parse(rawInput);
+  validateParticipants(db, context, input);
+  const shares = computeShares(input.amountMinor, input.participants, input.split);
+
+  const expenseId = uuidv7();
+  const now = new Date().toISOString();
+
+  db.transaction((tx) => {
+    tx.insert(expenses)
+      .values({
+        id: expenseId,
+        familyId: context.familyId,
+        kind: "one_time",
+        description: input.description,
+        amountMinor: input.amountMinor,
+        currency: context.currency,
+        expenseDate: input.expenseDate,
+        payerMembershipId: input.payerMembershipId,
+        recurringGroupId: null,
+        mortgageId: null,
+        installmentIndex: null,
+        principalPartMinor: null,
+        interestPartMinor: null,
+        payerOutlayMinor: input.amountMinor,
+        createdByMembershipId: context.membershipId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    for (const share of shares) {
+      tx.insert(expenseShares)
+        .values({
+          id: uuidv7(),
+          expenseId,
+          membershipId: share.membershipId,
+          shareMinor: share.shareMinor,
+        })
+        .run();
+    }
+  });
+
+  return expenseId;
+}
+
+export function updateExpense(
+  db: AppDatabase,
+  context: ExpenseContext,
+  expenseId: string,
+  rawInput: unknown
+): void {
+  const input = expenseInputSchema.parse(rawInput);
+  const current = db
+    .select()
+    .from(expenses)
+    .where(and(eq(expenses.id, expenseId), eq(expenses.familyId, context.familyId)))
+    .get();
+  if (!current) throw new HttpError(404, "NOT_FOUND");
+
+  validateParticipants(db, context, input);
+  const shares = computeShares(input.amountMinor, input.participants, input.split);
+
+  db.transaction((tx) => {
+    tx.update(expenses)
+      .set({
+        description: input.description,
+        amountMinor: input.amountMinor,
+        expenseDate: input.expenseDate,
+        payerMembershipId: input.payerMembershipId,
+        payerOutlayMinor:
+          current.kind === "mortgage_installment" ? current.payerOutlayMinor : input.amountMinor,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(expenses.id, expenseId))
+      .run();
+    tx.delete(expenseShares).where(eq(expenseShares.expenseId, expenseId)).run();
+    for (const share of shares) {
+      tx.insert(expenseShares)
+        .values({
+          id: uuidv7(),
+          expenseId,
+          membershipId: share.membershipId,
+          shareMinor: share.shareMinor,
+        })
+        .run();
+    }
+  });
+}
+
+export function deleteExpense(db: AppDatabase, familyId: string, expenseId: string): void {
+  const current = db
+    .select({ id: expenses.id, familyId: expenses.familyId })
+    .from(expenses)
+    .where(eq(expenses.id, expenseId))
+    .get();
+  if (!current) throw new HttpError(404, "NOT_FOUND");
+  assertOwnedFamily(familyId, current.familyId);
+  db.delete(expenses).where(eq(expenses.id, expenseId)).run();
+}
+
+export interface ExpenseWithShares {
+  id: string;
+  kind: string;
+  description: string;
+  amountMinor: number;
+  currency: string;
+  expenseDate: string;
+  payerMembershipId: string;
+  payerName: string;
+  recurringGroupId: string | null;
+  mortgageId: string | null;
+  installmentIndex: number | null;
+  principalPartMinor: number | null;
+  interestPartMinor: number | null;
+  payerOutlayMinor: number | null;
+  shares: { membershipId: string; displayName: string; shareMinor: number }[];
+}
+
+export interface ExpenseFilters {
+  from?: string;
+  to?: string;
+  kind?: string;
+  page?: number;
+  size?: number;
+}
+
+export function listExpenses(
+  db: AppDatabase,
+  familyId: string,
+  filters: ExpenseFilters = {}
+): { expenses: ExpenseWithShares[]; total: number } {
+  const conditions = [eq(expenses.familyId, familyId)];
+  if (filters.from) conditions.push(gte(expenses.expenseDate, filters.from));
+  if (filters.to) conditions.push(lte(expenses.expenseDate, filters.to));
+  if (filters.kind) conditions.push(eq(expenses.kind, filters.kind));
+
+  const page = Math.max(1, filters.page ?? 1);
+  const size = Math.min(200, Math.max(1, filters.size ?? 50));
+
+  const baseRows = db
+    .select({
+      id: expenses.id,
+      kind: expenses.kind,
+      description: expenses.description,
+      amountMinor: expenses.amountMinor,
+      currency: expenses.currency,
+      expenseDate: expenses.expenseDate,
+      payerMembershipId: expenses.payerMembershipId,
+      payerName: users.displayName,
+      recurringGroupId: expenses.recurringGroupId,
+      mortgageId: expenses.mortgageId,
+      installmentIndex: expenses.installmentIndex,
+      principalPartMinor: expenses.principalPartMinor,
+      interestPartMinor: expenses.interestPartMinor,
+      payerOutlayMinor: expenses.payerOutlayMinor,
+    })
+    .from(expenses)
+    .innerJoin(memberships, eq(memberships.id, expenses.payerMembershipId))
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(and(...conditions))
+    .orderBy(desc(expenses.expenseDate), desc(expenses.createdAt))
+    .limit(size)
+    .offset((page - 1) * size)
+    .all();
+
+  const totalRow = db
+    .select({ count: sql<number>`count(*)` })
+    .from(expenses)
+    .where(and(...conditions))
+    .get();
+
+  const ids = baseRows.map((row) => row.id);
+  const shareRows =
+    ids.length > 0
+      ? db
+          .select({
+            expenseId: expenseShares.expenseId,
+            membershipId: expenseShares.membershipId,
+            displayName: users.displayName,
+            shareMinor: expenseShares.shareMinor,
+          })
+          .from(expenseShares)
+          .innerJoin(memberships, eq(memberships.id, expenseShares.membershipId))
+          .innerJoin(users, eq(users.id, memberships.userId))
+          .where(inArray(expenseShares.expenseId, ids))
+          .all()
+      : [];
+
+  return {
+    expenses: baseRows.map((row) => ({
+      ...row,
+      shares: shareRows
+        .filter((share) => share.expenseId === row.id)
+        .map((share) => ({
+          membershipId: share.membershipId,
+          displayName: share.displayName,
+          shareMinor: share.shareMinor,
+        })),
+    })),
+    total: Number(totalRow?.count ?? 0),
+  };
+}
+
+export function getExpense(
+  db: AppDatabase,
+  familyId: string,
+  expenseId: string
+): ExpenseWithShares {
+  const direct = db
+    .select({ id: expenses.id })
+    .from(expenses)
+    .where(and(eq(expenses.id, expenseId), eq(expenses.familyId, familyId)))
+    .get();
+  if (!direct) throw new HttpError(404, "NOT_FOUND");
+
+  const rows = db
+    .select({
+      id: expenses.id,
+      kind: expenses.kind,
+      description: expenses.description,
+      amountMinor: expenses.amountMinor,
+      currency: expenses.currency,
+      expenseDate: expenses.expenseDate,
+      payerMembershipId: expenses.payerMembershipId,
+      payerName: users.displayName,
+      recurringGroupId: expenses.recurringGroupId,
+      mortgageId: expenses.mortgageId,
+      installmentIndex: expenses.installmentIndex,
+      principalPartMinor: expenses.principalPartMinor,
+      interestPartMinor: expenses.interestPartMinor,
+      payerOutlayMinor: expenses.payerOutlayMinor,
+    })
+    .from(expenses)
+    .innerJoin(memberships, eq(memberships.id, expenses.payerMembershipId))
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(eq(expenses.id, expenseId))
+    .all();
+  const row = rows[0];
+
+  const shares = db
+    .select({
+      membershipId: expenseShares.membershipId,
+      displayName: users.displayName,
+      shareMinor: expenseShares.shareMinor,
+    })
+    .from(expenseShares)
+    .innerJoin(memberships, eq(memberships.id, expenseShares.membershipId))
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(eq(expenseShares.expenseId, expenseId))
+    .all();
+
+  return { ...row, shares };
+}

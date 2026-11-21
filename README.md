@@ -1,3 +1,83 @@
-# personal-finance
+# Personal Finance
+
+A self-hosted family finance monolith: invite-only membership with admin/member roles, one-time and
+recurring expenses, a mortgage expense type with French/Italian amortization, and a dashboard that
+shows how costs are shared. Governance lives in `.specify/memory/constitution.md`.
+
+## Stack
+
+- Next.js 15 (App Router), React 19, TypeScript strict
+- SQLite (WAL) through Drizzle ORM; migrations in `src/server/db/migrations`
+- Vitest for unit and integration tests
+
+## Setup
+
+```bash
+npm install
+cp .env.example .env        # set SESSION_SECRET and APP_URL
+npm run db:migrate
+npm run dev                 # http://localhost:3000
+```
+
+Environment:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_PATH` | yes | SQLite file (default `<repo>/data/app.sqlite`; use an absolute path such as `/data/app.sqlite` in a container) |
+| `SESSION_SECRET` | yes | Session cookie secret |
+| `APP_URL` | yes | Base URL used in invitation links |
+| `SMTP_*` | no | Invitation emails; without it copy the link shown after inviting |
+
+## Deployment
+
+The container image is published to `ghcr.io/texano00/family-finance` (`latest`, `sha-*`, and
+release tags). See `docs/deployment.md` for the Docker Compose quickstart, upgrade, backup, and
+restore procedures.
+
+## Scripts
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run db:migrate
+npm run db:backup           # timestamped copy under data/backups
+npm run seed:demo           # 5 members and 5,000 expenses into an empty database
+```
+
+## How it works
+
+- **Membership**: sign up, create a family, then invite people by email. The creator is the first
+  admin; admins manage roles; everyone else can do everything except user management. The last
+  admin can never be demoted or removed.
+- **Expenses**: every expense records a payer, participants, and a split (equal by default, or
+  custom amounts/percentages that must sum exactly). Amounts are stored as integer minor units.
+- **Recurring**: occurrences are materialized as expense rows for the whole start/end window. Edits
+  regenerate only future occurrences; the past is never rewritten.
+- **Mortgage**: enter principal, TAEG, term, plan, and contribution basis. `Principal only` shares
+  the principal; `Total cost` shares principal plus interest. The payer's actual outlay is tracked
+  separately so family balances always sum to zero. If the generated schedule does not match the
+  bank, record the commitment as a recurring expense instead.
+- **Balances**: derived on read; a non-zero sum raises an error instead of showing wrong numbers.
+- **Exports**: `/api/export/transactions` (CSV) and `/api/export/database` (SQLite copy).
+- **Health**: `GET /api/health` returns `200` when the database is readable.
+
+## Backups
+
+`npm run db:backup` writes `data/backups/personal-finance-<timestamp>.sqlite` using the SQLite
+online backup API. Restore by stopping the app, replacing `data/app.sqlite` with the backup, and
+starting again.
+
+## Project layout
+
+```text
+src/app          pages and route handlers
+src/server       db, auth, services, repositories
+src/lib          money, dates, currencies (pure, unit-tested)
+tests            unit and integration tests
+specs            feature specifications, plans, and tasks
+```
+
 # family-finance
 # family-finance
