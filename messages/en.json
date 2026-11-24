@@ -22,6 +22,7 @@
     "noAccount": "No account?",
     "createOne": "Create one",
     "alreadyRegistered": "Already registered?",
+    "signIn": "Sign in",
     "passwordHint": "At least 10 characters.",
     "inviteTitle": "Join {family}",
     "inviteIntro": "{inviter} invited {email}. The link expires on {date}.",
