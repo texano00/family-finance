@@ -33,21 +33,27 @@ With a public package `docker compose pull` works without credentials.
 
 ```bash
 mkdir personal-finance && cd personal-finance
-# create docker-compose.yml (see the repository root file)
+
+curl -fsSLo docker-compose.yml \
+  https://raw.githubusercontent.com/texano00/family-finance/main/docker-compose.yml
 
 cat > .env <<'EOF'
 SESSION_SECRET=replace-with-at-least-32-random-characters
 APP_URL=http://localhost:3000
 EOF
 
+docker compose pull
 docker compose up -d
-docker compose ps
+docker compose ps          # wait for "healthy"
 ```
 
-The app is healthy within 60 seconds. Open `APP_URL`, sign up, and create your family. Invite the
-other members from **Members**.
+`docker compose ps` reports `healthy` once `/api/health` returns `200`, usually within a minute.
+Open `APP_URL`, sign up, and create your family. Invite the other members from **Members**.
 
 Without SMTP the invitation email is not sent; the member list shows a copyable invitation link.
+
+The compose file pins `:latest`. For production, edit the `image:` line to the `sha-<short>` or
+`X.Y.Z` tag you want to run, then `docker compose pull && docker compose up -d`.
 
 ## Environment variables
 
