@@ -1,7 +1,11 @@
 name: CI
 
+# Main pushes are validated by the `quality` job of publish-image.yml, so this workflow
+# covers pull requests and feature branches only. Running both would duplicate the whole
+# suite (install, lint, typecheck, i18n, tests, build) on every push to main.
 on:
   push:
+    branches-ignore: [main]
   pull_request:
 
 permissions:
@@ -20,7 +24,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run check:i18n

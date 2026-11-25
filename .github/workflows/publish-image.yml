@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   quality:
+    # Pull requests are already validated by ci.yml; keep this job for the refs that publish.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +25,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run check:i18n
@@ -35,6 +37,11 @@ jobs:
 
   image:
     needs: quality
+    # Publish runs only after a green quality job; PR builds remain buildable-proofs only.
+    if: |
+      always() &&
+      (needs.quality.result == 'success' ||
+       (needs.quality.result == 'skipped' && github.event_name == 'pull_request'))
     runs-on: ubuntu-latest
     permissions:
       contents: read

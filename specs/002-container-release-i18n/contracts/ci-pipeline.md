@@ -9,13 +9,17 @@ impossible without passing the same validation.
 
 | Item | Value |
 |---|---|
-| Triggers | `push` (any branch), `pull_request` |
+| Triggers | `push` (any branch **except `main`**), `pull_request` |
 | Permissions | `contents: read` |
 | Concurrency | group by `workflow + ref`, cancel superseded PR runs |
 | Jobs | `quality` |
 | Steps | install → lint → typecheck → `check-i18n` → unit tests → integration tests → production build → `actionlint` → `docker compose config -q` |
 
 Failure of any step fails the job and blocks merge. No artifacts are published.
+
+Pushes to `main` are intentionally excluded: they are validated once by the `quality` job of
+`publish-image.yml`. Running both workflows on `main` duplicated the entire suite (install, lint,
+typecheck, i18n, tests, build) and doubled the runner minutes without adding a gate.
 
 ## `publish-image.yml` — build and publish
 
@@ -24,7 +28,12 @@ Failure of any step fails the job and blocks merge. No artifacts are published.
 | Triggers | `push` to `main`; `push` of tags `v*`; `pull_request`; `workflow_dispatch` |
 | Permissions | `contents: read`, `packages: write` (only granted on publish runs) |
 | Concurrency | group by `workflow + ref`; cancel in progress for PRs only |
-| Jobs | `quality` (same steps as `ci.yml`) → `image` (`needs: quality`) |
+| Jobs | `quality` (same steps as `ci.yml`, skipped on pull requests) → `image` (`needs: quality`) |
+
+On pull requests the `quality` job is skipped because `ci.yml` already ran the same suite; the
+`image` job still runs with `push: false` so PRs prove buildability. The `image` job is conditioned
+with `always() && (quality succeeded || (quality skipped && pull_request))`, so a failed quality job
+on `main` or on a tag can never publish.
 
 ### Publish guard
 
