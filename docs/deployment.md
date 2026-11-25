@@ -16,18 +16,18 @@ Pin a version in production instead of `latest`.
 
 ### Package visibility
 
-New GHCR packages are private. Either make the package public once:
-
-1. Open your GitHub profile → **Packages** → **family-finance** → **Package settings**.
-2. **Change visibility** → **Public**.
-
-Or authenticate before pulling:
+The package stays **private**: the image is built from a private repository, so publishing the
+compiled application to anonymous users is not part of the supported setup. Authenticate once on
+the host before pulling:
 
 ```bash
+# GHCR_TOKEN is a classic PAT (or fine-grained token) with read:packages
 echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
 ```
 
-With a public package `docker compose pull` works without credentials.
+Docker stores the credential in `~/.docker/config.json`; `docker compose pull` then works for that
+user. Making the package public is possible from the package settings, but it exposes the
+compiled application to anyone and is not recommended.
 
 ## Quickstart
 
@@ -42,8 +42,11 @@ SESSION_SECRET=replace-with-at-least-32-random-characters
 APP_URL=http://localhost:3000
 EOF
 
+# The image is private: authenticate once (token with read:packages)
+echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+
 docker compose pull
-docker compose up -d
+docker compose up -d --force-recreate
 docker compose ps          # wait for "healthy"
 ```
 
@@ -53,7 +56,9 @@ Open `APP_URL`, sign up, and create your family. Invite the other members from *
 Without SMTP the invitation email is not sent; the member list shows a copyable invitation link.
 
 The compose file pins `:latest`. For production, edit the `image:` line to the `sha-<short>` or
-`X.Y.Z` tag you want to run, then `docker compose pull && docker compose up -d`.
+`X.Y.Z` tag you want to run, then `docker compose pull && docker compose up -d --force-recreate`.
+`--force-recreate` is what guarantees a container restart on a new digest; a failed or skipped
+pull leaves the old container running unchanged.
 
 ## Environment variables
 
@@ -75,13 +80,16 @@ TLS termination is not built in. Put the app behind your reverse proxy of choice
 ## Upgrade
 
 ```bash
+docker login ghcr.io -u <github-user>   # if the session expired
 docker compose pull
-docker compose up -d
+docker compose up -d --force-recreate
 docker compose ps          # wait for healthy
 ```
 
-Migrations run automatically at container start. If `/api/health` does not return `200`, roll back
-by pinning the previous tag and restoring the pre-upgrade backup.
+Confirm the running build before and after the upgrade (see *Verify the deployed version*): the
+`commit` reported by `/api/health` must change. Migrations run automatically at container start.
+If `/api/health` does not return `200`, roll back by pinning the previous tag and restoring the
+pre-upgrade backup.
 
 ## Verify the deployed version
 

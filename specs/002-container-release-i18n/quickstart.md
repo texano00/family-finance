@@ -94,8 +94,8 @@ docker pull ghcr.io/<owner>/<repo>:latest
 docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/<owner>/<repo>:latest
 ```
 
-**Expected**: same image, pullable without authentication, within 15 minutes of the merge
-(SC-006).
+**Expected**: same image, pullable after `docker login ghcr.io` with a `read:packages` token (the
+package is private), within 15 minutes of the merge (SC-006).
 
 ### Version tag publication
 

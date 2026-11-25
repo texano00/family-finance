@@ -98,7 +98,7 @@ The family currency is always taken from the family record, never from the local
 | platforms | buildx | `linux/amd64`, `linux/arm64` |
 | digest | registry response | `sha256:…` |
 | provenance / SBOM | buildx attestations | attached |
-| visibility | package setting | public |
+| visibility | package setting | private (pull requires `docker login`) |
 
 Re-running the same commit is idempotent: identical tags are overwritten with byte-identical
 content only when the build succeeds.

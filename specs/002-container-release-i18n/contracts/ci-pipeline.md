@@ -74,8 +74,10 @@ pushed. Digest and tags are also emitted as job outputs for downstream use.
 
 ## Package visibility
 
-The published GHCR package is **public**, so the documented `docker compose pull` works without
-authentication. Changing to private requires documenting `docker login` in the deployment guide.
+The published GHCR package is **private**, because the image contains the compiled application from
+a private repository. Pulling therefore requires `docker login ghcr.io` with a token that has
+`read:packages`; the deployment guide documents that step before `docker compose pull`. Making the
+package public is possible from the package settings but is not part of the supported setup.
 
 ## Failure semantics
 

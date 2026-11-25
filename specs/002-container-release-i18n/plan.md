@@ -33,8 +33,9 @@ workflows; `docker compose config` validation
 **Performance Goals**: Language switch visible in under 1 second; image published within 15
 minutes of a default-branch merge; container healthy within 60 seconds of start
 
-**Constraints**: Two languages only (it, en); no locale prefix in URLs; public GHCR package;
-no registry credentials beyond the workflow token; single container with a `/data` volume
+**Constraints**: Two languages only (it, en); no locale prefix in URLs; private GHCR package
+(pull requires a `read:packages` token); no registry credentials beyond the workflow token; single
+container with a `/data` volume
 
 **Scale/Scope**: 3 CI workflows, 2 message catalogs, 1 Dockerfile, 1 Compose file, 1 deployment
 guide, ~9 screens already defined in feature 001
