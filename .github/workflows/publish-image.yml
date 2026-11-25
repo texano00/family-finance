@@ -42,6 +42,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Build metadata
+        id: buildinfo
+        run: |
+          echo "app_version=$(grep -m1 '"version"' package.json | sed -E 's/.*"version": *"([^"]+)".*/\1/')" >> "$GITHUB_OUTPUT"
+          echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: Validate version tag
         id: version
         if: startsWith(github.ref, 'refs/tags/')
@@ -84,6 +90,10 @@ jobs:
           push: ${{ github.event_name != 'pull_request' && github.repository == 'texano00/family-finance' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.buildinfo.outputs.app_version }}
+            GIT_COMMIT=${{ github.sha }}
+            BUILD_TIME=${{ steps.buildinfo.outputs.build_time }}
           provenance: true
           sbom: true
           cache-from: type=gha

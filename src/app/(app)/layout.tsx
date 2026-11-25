@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { requirePageFamily } from "@/server/page-context";
 import { logoutAction } from "@/app/actions";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
+import { AppVersionBadge } from "@/components/layout/AppVersionBadge";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, membership } = await requirePageFamily();
@@ -43,6 +44,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
+      <footer className="mx-auto max-w-5xl px-4 pb-6">
+        <AppVersionBadge />
+      </footer>
     </div>
   );
 }

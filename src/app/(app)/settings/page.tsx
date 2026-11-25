@@ -1,10 +1,12 @@
 import { getTranslations } from "next-intl/server";
 import { requirePageFamily } from "@/server/page-context";
 import { Card } from "@/components/ui/card";
+import { formatAppVersion, getAppVersion } from "@/lib/version";
 
 export default async function SettingsPage() {
   const { user, membership } = await requirePageFamily();
   const t = await getTranslations();
+  const appVersion = getAppVersion();
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">{t("settings.title")}</h1>
@@ -25,6 +27,12 @@ export default async function SettingsPage() {
           <div>
             <dt className="text-slate-500">{t("settings.signedInAs")}</dt>
             <dd>{user.email}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">{t("settings.version")}</dt>
+            <dd title={appVersion.origin === "image" ? appVersion.commit : undefined}>
+              {formatAppVersion(appVersion)}
+            </dd>
           </div>
         </dl>
         <p className="mt-4 text-xs text-slate-500">{t("settings.outOfScope")}</p>

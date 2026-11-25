@@ -83,6 +83,22 @@ docker compose ps          # wait for healthy
 Migrations run automatically at container start. If `/api/health` does not return `200`, roll back
 by pinning the previous tag and restoring the pre-upgrade backup.
 
+## Verify the deployed version
+
+Every image is stamped at build time with the app version, the commit it was built from, and the
+build timestamp. Confirm what is actually running with either check:
+
+```bash
+# Footer of every page (also shown on the sign-in screen) and Settings → Version
+curl -fsS http://localhost:3000/api/health | jq .version
+# { "version": "0.1.0", "commit": "0c5772…", "shortCommit": "0c5772d", "buildTime": "…", "origin": "image" }
+```
+
+`origin` is `image` for a published container and `local` for a source checkout. If the commit does
+not match the tag you expected, the container was not recreated: run
+`docker compose pull && docker compose up -d --force-recreate` (compose only recreates a container
+when the image digest or configuration changed).
+
 ## Backup
 
 ```bash

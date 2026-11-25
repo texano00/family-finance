@@ -1,4 +1,5 @@
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
+import { AppVersionBadge } from "@/components/layout/AppVersionBadge";
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -8,6 +9,9 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
       </div>
       <h1 className="mb-6 text-center text-2xl font-semibold">Personal Finance</h1>
       {children}
+      <div className="mt-8">
+        <AppVersionBadge />
+      </div>
     </main>
   );
 }

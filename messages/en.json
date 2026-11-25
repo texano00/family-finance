@@ -196,6 +196,7 @@
     "currency": "Currency",
     "yourRole": "Your role",
     "signedInAs": "Signed in as",
+    "version": "Version",
     "outOfScope": "Renaming the family or changing its currency is out of scope for v1.",
     "exportTitle": "Export your data",
     "exportText": "Everything is exportable in open formats. The CSV contains one row per share; the database file is a complete backup.",

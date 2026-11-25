@@ -196,6 +196,7 @@
     "currency": "Valuta",
     "yourRole": "Il tuo ruolo",
     "signedInAs": "Accesso come",
+    "version": "Versione",
     "outOfScope": "Rinominare la famiglia o cambiare valuta è fuori ambito per la v1.",
     "exportTitle": "Esporta i tuoi dati",
     "exportText": "Tutto è esportabile in formati aperti. Il CSV contiene una riga per quota; il file del database è un backup completo.",
