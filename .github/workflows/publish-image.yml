@@ -43,7 +43,8 @@ jobs:
           fi
 
   build:
-    needs: quality
+    # Runs in parallel with `quality`; the merge job only publishes tagged manifests when
+    # both succeed, so a failed check can never produce a visible release.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
@@ -132,7 +133,7 @@ jobs:
           retention-days: 1
 
   merge:
-    needs: build
+    needs: [quality, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -192,9 +193,9 @@ jobs:
           for digest in *; do
             sources+=("${IMAGE_NAME}@sha256:${digest}")
           done
-          docker buildx imagetools create "${tag_args[@]}" "${sources[@]}" \
-            --metadata-file /tmp/manifest.json
-          digest=$(jq -r '."containerimage.digest" // empty' /tmp/manifest.json 2>/dev/null || true)
+          docker buildx imagetools create "${tag_args[@]}" "${sources[@]}"
+          first_tag="${tag_args[1]}"
+          digest=$(docker buildx imagetools inspect "$first_tag" --format '{{.Manifest.Digest}}' 2>/dev/null || true)
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Report image
