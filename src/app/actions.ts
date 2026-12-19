@@ -11,6 +11,10 @@ import { login, logout, signup } from "@/server/services/auth";
 import { createFamily } from "@/server/services/families";
 import { acceptInvitation, createInvitation, revokeInvitation } from "@/server/services/invitations";
 import { changeRole, removeMember } from "@/server/services/members";
+import {
+  saveCoopalleanzaConfig,
+  syncCoopalleanza,
+} from "@/server/services/coopalleanza";
 import { createExpense, deleteExpense, updateExpense } from "@/server/services/expenses";
 import { saveEniplenitudeConfig, syncEniplenitude } from "@/server/services/eniplenitude";
 import { cancelIncome, createIncome } from "@/server/services/income";
@@ -481,4 +485,48 @@ export async function syncEniplenitudeNowAction(_form: FormData): Promise<void> 
   revalidatePath("/expenses");
   revalidatePath("/dashboard");
   redirect(`/settings?synced=1&imported=${result.imported}&skipped=${result.skipped}`);
+}
+
+export async function saveCoopalleanzaConfigAction(form: FormData): Promise<void> {
+  const context = await familyContext("/settings");
+  const password = String(form.get("password") ?? "");
+  const session = String(form.get("session") ?? "");
+  try {
+    saveCoopalleanzaConfig(
+      getDb(),
+      {
+        familyId: context.membership!.familyId,
+        membershipId: context.membership!.membershipId,
+      },
+      {
+        username: text(form, "coopUsername"),
+        ...(password.length > 0 ? { password } : {}),
+        ...(session.trim().length > 0 ? { session } : {}),
+        enabled: form.get("coopEnabled") === "on",
+        frequency: text(form, "coopFrequency") || "daily",
+        payerMembershipId: text(form, "coopPayerMembershipId"),
+        participants: form.getAll("coopParticipants").map(String),
+      }
+    );
+  } catch (error) {
+    withError("/settings", error);
+  }
+  revalidatePath("/settings");
+  redirect("/settings?coopSaved=1");
+}
+
+export async function syncCoopalleanzaNowAction(_form: FormData): Promise<void> {
+  const context = await familyContext("/settings");
+  let result: Awaited<ReturnType<typeof syncCoopalleanza>>;
+  try {
+    result = await syncCoopalleanza(getDb(), context.membership!.familyId);
+  } catch (error) {
+    withError("/settings", error);
+  }
+  revalidatePath("/settings");
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  redirect(
+    `/settings?coopSynced=1&coopImported=${result.imported}&coopSkipped=${result.skipped}`
+  );
 }

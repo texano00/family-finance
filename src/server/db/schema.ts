@@ -140,7 +140,9 @@ export const expenses = sqliteTable(
       .notNull()
       .references(() => families.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
-    source: text("source").notNull().default("manual"),
+    // Stored in `origin` (0006) so any integration source can be added without rebuilding
+    // the legacy CHECK constraint on `source`. The JS property keeps the name `source`.
+    source: text("origin").notNull().default("manual"),
     description: text("description").notNull(),
     amountMinor: integer("amount_minor").notNull(),
     currency: text("currency").notNull(),
@@ -314,5 +316,60 @@ export const eniplenitudeBills = sqliteTable(
   (table) => [
     uniqueIndex("eniplenitude_bills_family_bill_unique").on(table.familyId, table.billNumber),
     index("eniplenitude_bills_expense_idx").on(table.expenseId),
+  ]
+);
+
+export const coopalleanzaConfigs = sqliteTable("coopalleanza_configs", {
+  id: id(),
+  familyId: text("family_id")
+    .notNull()
+    .references(() => families.id, { onDelete: "cascade" }),
+  username: text("username").notNull(),
+  passwordEncrypted: text("password_encrypted").notNull(),
+  sessionEncrypted: text("session_encrypted"),
+  sessionUpdatedAt: text("session_updated_at"),
+  enabled: integer("enabled").notNull().default(0),
+  frequency: text("frequency").notNull().default("daily"),
+  payerMembershipId: text("payer_membership_id")
+    .notNull()
+    .references(() => memberships.id),
+  participantIdsJson: text("participant_ids_json").notNull(),
+  lastRunAt: text("last_run_at"),
+  lastStatus: text("last_status"),
+  lastError: text("last_error"),
+  lastImportedCount: integer("last_imported_count"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  updatedByMembershipId: text("updated_by_membership_id").references(() => memberships.id),
+});
+
+export const coopalleanzaReceipts = sqliteTable(
+  "coopalleanza_receipts",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    receiptId: text("receipt_id").notNull(),
+    transactionId: text("transaction_id").notNull(),
+    userId: text("user_id"),
+    receiptDatetime: text("receipt_datetime"),
+    receiptDate: text("receipt_date"),
+    storeName: text("store_name"),
+    description: text("description").notNull(),
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull(),
+    expenseId: text("expense_id").references(() => expenses.id, { onDelete: "set null" }),
+    pdfFilename: text("pdf_filename"),
+    pdfBytes: blob("pdf_bytes", { mode: "buffer" }),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("coopalleanza_receipts_family_receipt_unique").on(
+      table.familyId,
+      table.receiptId,
+      table.transactionId
+    ),
+    index("coopalleanza_receipts_expense_idx").on(table.expenseId),
   ]
 );

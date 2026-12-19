@@ -2,13 +2,16 @@ import { getTranslations } from "next-intl/server";
 import { getDb } from "@/server/db/client";
 import { requirePageFamily } from "@/server/page-context";
 import { listMembers } from "@/server/services/members";
+import { getCoopalleanzaConfig } from "@/server/services/coopalleanza";
 import { getEniplenitudeConfig } from "@/server/services/eniplenitude";
 import { Card, ErrorBanner } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { formatAppVersion, getAppVersion } from "@/lib/version";
 import {
+  saveCoopalleanzaConfigAction,
   saveEniplenitudeConfigAction,
+  syncCoopalleanzaNowAction,
   syncEniplenitudeNowAction,
 } from "@/app/actions";
 
@@ -21,6 +24,10 @@ export default async function SettingsPage({
     synced?: string;
     imported?: string;
     skipped?: string;
+    coopSaved?: string;
+    coopSynced?: string;
+    coopImported?: string;
+    coopSkipped?: string;
   }>;
 }) {
   const { user, membership } = await requirePageFamily();
@@ -31,6 +38,7 @@ export default async function SettingsPage({
     (member) => member.status === "active"
   );
   const config = getEniplenitudeConfig(getDb(), membership.familyId);
+  const coopConfig = getCoopalleanzaConfig(getDb(), membership.familyId);
   const frequencyLabel = (value: string) =>
     value === "hourly"
       ? t("settings.enipenitudeFrequencyHourly")
@@ -59,6 +67,19 @@ export default async function SettingsPage({
           {t("settings.enipenitudeSynced", {
             imported: params.imported ?? "0",
             skipped: params.skipped ?? "0",
+          })}
+        </p>
+      ) : null}
+      {params.coopSaved === "1" ? (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {t("settings.coopSaved")}
+        </p>
+      ) : null}
+      {params.coopSynced === "1" ? (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {t("settings.coopSynced", {
+            imported: params.coopImported ?? "0",
+            skipped: params.coopSkipped ?? "0",
           })}
         </p>
       ) : null}
@@ -206,6 +227,157 @@ export default async function SettingsPage({
               type="submit"
             >
               {t("settings.enipenitudeForceNow")}
+            </button>
+          </form>
+        ) : null}
+      </Card>
+
+      <Card title={t("settings.coopTitle")}>
+        <p className="mb-4 text-sm text-slate-600">{t("settings.coopText")}</p>
+        {coopConfig ? (
+          <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <p>
+                <span className="text-slate-500">{t("settings.enipenitudeLastRun")}: </span>
+                <span className="font-medium">
+                  {coopConfig.lastRunAt ?? t("settings.enipenitudeNever")}
+                </span>
+              </p>
+              <p>
+                <span className="text-slate-500">{t("settings.enipenitudeStatus")}: </span>
+                <span className="font-medium">{coopConfig.lastStatus ?? "—"}</span>
+              </p>
+              <p>
+                <span className="text-slate-500">{t("settings.enipenitudeFrequency")}: </span>
+                <span className="font-medium">{frequencyLabel(coopConfig.frequency)}</span>
+              </p>
+              <p>
+                <span className="text-slate-500">{t("settings.enipenitudeImported")}: </span>
+                <span className="font-medium">{coopConfig.lastImportedCount ?? 0}</span>
+              </p>
+              <p>
+                <span className="text-slate-500">{t("settings.coopSessionUpdated")}: </span>
+                <span className="font-medium">
+                  {coopConfig.sessionUpdatedAt ?? t("settings.enipenitudeNever")}
+                </span>
+              </p>
+            </div>
+            {coopConfig.lastError ? (
+              <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {coopConfig.lastError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <form action={saveCoopalleanzaConfigAction} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("settings.enipenitudeUsername")}>
+              <Input
+                name="coopUsername"
+                type="text"
+                required
+                autoComplete="username"
+                defaultValue={coopConfig?.username ?? ""}
+              />
+            </Field>
+            <Field
+              label={t("settings.enipenitudePassword")}
+              hint={coopConfig?.hasPassword ? t("settings.enipenitudePasswordKeep") : undefined}
+            >
+              <Input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required={!coopConfig}
+                placeholder={coopConfig?.hasPassword ? "••••••••" : undefined}
+              />
+            </Field>
+          </div>
+          <Field
+            label={t("settings.coopSession")}
+            hint={
+              coopConfig?.hasSession
+                ? t("settings.coopSessionKeep")
+                : t("settings.coopSessionHint")
+            }
+          >
+            <textarea
+              name="session"
+              rows={4}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+              placeholder='[{"name":"JSESSIONID","value":"..."}] oppure JSESSIONID=...; loginToken=...'
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("settings.enipenitudeFrequency")}>
+              <Select name="coopFrequency" defaultValue={coopConfig?.frequency ?? "daily"}>
+                <option value="hourly">{t("settings.enipenitudeFrequencyHourly")}</option>
+                <option value="daily">{t("settings.enipenitudeFrequencyDaily")}</option>
+                <option value="weekly">{t("settings.enipenitudeFrequencyWeekly")}</option>
+                <option value="monthly">{t("settings.enipenitudeFrequencyMonthly")}</option>
+              </Select>
+            </Field>
+            <label className="flex items-center gap-2 self-end rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm">
+              <input
+                type="checkbox"
+                name="coopEnabled"
+                defaultChecked={coopConfig?.enabled ?? false}
+              />
+              <span className="font-medium text-slate-700">
+                {t("settings.enipenitudeEnabled")}
+              </span>
+            </label>
+          </div>
+          <Field label={t("settings.enipenitudePayer")} hint={t("settings.enipenitudePayerHint")}>
+            <Select
+              name="coopPayerMembershipId"
+              required
+              defaultValue={coopConfig?.payerMembershipId ?? membership.membershipId}
+            >
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.displayName}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-slate-700">
+              {t("settings.enipenitudeParticipants")}
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {members.map((member) => (
+                <label
+                  key={member.id}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    name="coopParticipants"
+                    value={member.id}
+                    defaultChecked={
+                      coopConfig ? coopConfig.participants.includes(member.id) : true
+                    }
+                  />
+                  {member.displayName}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <p className="text-xs text-slate-500">{t("settings.coopPdfHint")}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button>{t("settings.coopSave")}</Button>
+          </div>
+        </form>
+
+        {coopConfig ? (
+          <form action={syncCoopalleanzaNowAction} className="mt-4 border-t border-slate-100 pt-4">
+            <button
+              className="inline-flex items-center justify-center rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800 transition hover:bg-amber-100"
+              type="submit"
+            >
+              {t("settings.coopForceNow")}
             </button>
           </form>
         ) : null}

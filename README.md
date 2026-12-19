@@ -65,6 +65,9 @@ npm run seed:demo           # 5 members and 5,000 expenses into an empty databas
 - **Eni Plenitude integration**: configure credentials, sync frequency, payer and participants in
   Settings. A background job imports new bills automatically as expenses with a reference-month
   description and a stored invoice PDF reachable via "View PDF".
+- **CoopAlleanza integration**: same settings as Eni Plenitude plus a temporary session cookie field
+  (Coop login requires reCAPTCHA). Paste fresh cookies and run "Force update now" to import
+  receipts and PDFs, typically to align historical data.
 - **Mortgage**: enter principal, TAEG, term, plan, and how much of the interest counts toward the
   family balance (0%, 100%, or any intermediate percentage). Principal is always shared among the
   participants; the payer's actual outlay is tracked separately so family balances always sum to
