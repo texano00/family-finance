@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -12,13 +11,16 @@ permissions:
 
 concurrency:
   group: publish-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer commit on main supersedes a pending publish; release tags are never cancelled.
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository }}
 
 jobs:
   quality:
-    # Pull requests are already validated by ci.yml; keep this job for the refs that publish.
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,22 +32,34 @@ jobs:
       - run: npm run typecheck
       - run: npm run check:i18n
       - run: npm test
-      - run: npm run build
-        env:
-          SESSION_SECRET: ci-only-secret-0123456789abcdef
-          APP_URL: http://localhost:3000
+      # The image build runs `next build` for both architectures, so building here would
+      # duplicate the work without catching anything the image job would not.
+      - name: Secret scan
+        run: |
+          if grep -RIlE '(AKIA[0-9A-Z]{16}|ghp_[0-9A-Za-z]{20,}|BEGIN (RSA|OPENSSH) PRIVATE KEY)' \
+            --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.next .; then
+            echo "Potential secret found" >&2
+            exit 1
+          fi
 
-  image:
+  build:
     needs: quality
-    # Publish runs only after a green quality job; PR builds remain buildable-proofs only.
-    if: |
-      always() &&
-      (needs.quality.result == 'success' ||
-       (needs.quality.result == 'skipped' && github.event_name == 'pull_request'))
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Native builds: no QEMU emulation. The arm64 build previously hung for hours.
+          - platform: linux/amd64
+            runner: ubuntu-latest
+            arch: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
     steps:
       - uses: actions/checkout@v4
 
@@ -70,32 +84,29 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ env.IMAGE_NAME }}
           tags: |
             type=sha,format=short,prefix=sha-
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}},enable=${{ steps.version.outputs.valid == 'true' }}
             type=semver,pattern={{major}}.{{minor}},enable=${{ steps.version.outputs.valid == 'true' }}
 
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
-        if: github.event_name != 'pull_request' && github.repository == 'texano00/family-finance'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push
+      - name: Build and push by digest
         id: build
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' && github.repository == 'texano00/family-finance' }}
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             APP_VERSION=${{ steps.buildinfo.outputs.app_version }}
@@ -103,16 +114,88 @@ jobs:
             BUILD_TIME=${{ steps.buildinfo.outputs.build_time }}
           provenance: true
           sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
 
-      - name: Secret scan
+      - name: Export digest
         run: |
-          if grep -RIlE '(AKIA[0-9A-Z]{16}|ghp_[0-9A-Za-z]{20,}|BEGIN (RSA|OPENSSH) PRIVATE KEY)' \
-            --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.next .; then
-            echo "Potential secret found" >&2
-            exit 1
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digests-*
+          merge-multiple: true
+
+      - name: Validate version tag
+        id: version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if echo "${GITHUB_REF_NAME}" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "valid=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "valid=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Tag ${GITHUB_REF_NAME} is not a semantic version; publication is skipped"
           fi
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,format=short,prefix=sha-
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{version}},enable=${{ steps.version.outputs.valid == 'true' }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ steps.version.outputs.valid == 'true' }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish multi-arch manifest
+        id: manifest
+        working-directory: /tmp/digests
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          tag_args=()
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && tag_args+=(-t "$tag")
+          done <<< "$TAGS"
+          sources=()
+          for digest in *; do
+            sources+=("${IMAGE_NAME}@sha256:${digest}")
+          done
+          docker buildx imagetools create "${tag_args[@]}" "${sources[@]}" \
+            --metadata-file /tmp/manifest.json
+          digest=$(jq -r '."containerimage.digest" // empty' /tmp/manifest.json 2>/dev/null || true)
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Report image
         run: |
@@ -121,6 +204,6 @@ jobs:
             echo ""
             echo "- Commit: \`${{ github.sha }}\`"
             echo "- Tags: \`${{ steps.meta.outputs.tags }}\`"
-            echo "- Digest: \`${{ steps.build.outputs.digest }}\`"
+            echo "- Digest: \`${{ steps.manifest.outputs.digest || 'n/a' }}\`"
             echo "- Platforms: linux/amd64, linux/arm64"
           } >> "$GITHUB_STEP_SUMMARY"

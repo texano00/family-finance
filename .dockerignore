@@ -13,3 +13,8 @@ specs
 tests
 docs
 README.md
+.github
+.venv*
+*.har
+eniplenitude-bills
+__pycache__
