@@ -4,7 +4,7 @@ import { getLocale, getMessages } from "next-intl/server";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Personal Finance",
+  title: "FamilyFinance",
   description: "Shared family expense tracking",
 };
 

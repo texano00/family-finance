@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getDb } from "@/server/db/client";
 import { requirePageFamily } from "@/server/page-context";
@@ -5,11 +6,19 @@ import { listExpenses } from "@/server/services/expenses";
 import { formatMoney } from "@/lib/money";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
+import { deleteExpenseAction } from "@/app/actions";
 
 export default async function ExpensesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; kind?: string; page?: string }>;
+  searchParams: Promise<{
+    from?: string;
+    to?: string;
+    kind?: string;
+    scope?: string;
+    page?: string;
+  }>;
 }) {
   const { membership } = await requirePageFamily();
   const t = await getTranslations();
@@ -20,6 +29,7 @@ export default async function ExpensesPage({
     from: params.from,
     to: params.to,
     kind: params.kind,
+    manualOnly: params.scope === "manual",
     page,
     size: 50,
   });
@@ -32,36 +42,52 @@ export default async function ExpensesPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{t("expenses.title")}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
+            {t("expenses.kicker")}
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("expenses.title")}</h1>
+        </div>
         <Button href="/expenses/new">{t("expenses.add")}</Button>
       </div>
 
-      <form className="flex flex-wrap items-end gap-2 text-sm" method="get">
+      <form className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-sm shadow-sm" method="get">
         <label className="space-y-1">
-          <span className="block text-xs text-slate-500">{t("expenses.from")}</span>
+          <span className="block text-xs font-medium text-slate-500">{t("expenses.from")}</span>
           <input
             type="date"
             name="from"
             defaultValue={params.from ?? ""}
-            className="rounded border border-slate-300 px-2 py-1"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
           />
         </label>
         <label className="space-y-1">
-          <span className="block text-xs text-slate-500">{t("expenses.to")}</span>
+          <span className="block text-xs font-medium text-slate-500">{t("expenses.to")}</span>
           <input
             type="date"
             name="to"
             defaultValue={params.to ?? ""}
-            className="rounded border border-slate-300 px-2 py-1"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
           />
         </label>
         <label className="space-y-1">
-          <span className="block text-xs text-slate-500">{t("expenses.kind")}</span>
+          <span className="block text-xs font-medium text-slate-500">{t("expenses.scope")}</span>
+          <select
+            name="scope"
+            defaultValue={params.scope ?? ""}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+          >
+            <option value="">{t("expenses.scopeAll")}</option>
+            <option value="manual">{t("expenses.scopeManual")}</option>
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="block text-xs font-medium text-slate-500">{t("expenses.kind")}</span>
           <select
             name="kind"
             defaultValue={params.kind ?? ""}
-            className="rounded border border-slate-300 px-2 py-1"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
           >
             <option value="">{t("expenses.allKinds")}</option>
             <option value="one_time">{t("expenses.oneTime")}</option>
@@ -69,44 +95,97 @@ export default async function ExpensesPage({
             <option value="mortgage_installment">{t("expenses.mortgage")}</option>
           </select>
         </label>
-        <button className="rounded bg-slate-900 px-3 py-1.5 text-white" type="submit">
+        <button
+          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
+          type="submit"
+        >
           {t("expenses.filter")}
         </button>
       </form>
 
       <Card>
         {result.expenses.length === 0 ? (
-          <p className="text-sm text-slate-600">{t("expenses.empty")}</p>
+          <p className="text-sm text-slate-500">{t("expenses.empty")}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-slate-600">
-                  <th className="py-2">{t("expenses.date")}</th>
-                  <th className="py-2">{t("expenses.description")}</th>
-                  <th className="py-2">{t("expenses.kind")}</th>
-                  <th className="py-2">{t("expenses.payer")}</th>
-                  <th className="py-2 text-right">{t("expenses.amount")}</th>
-                  <th className="py-2 text-right">{t("expenses.shares")}</th>
+                <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+                  <th className="py-2 pr-3">{t("expenses.date")}</th>
+                  <th className="py-2 pr-3">{t("expenses.description")}</th>
+                  <th className="py-2 pr-3">{t("expenses.kind")}</th>
+                  <th className="py-2 pr-3">{t("expenses.payer")}</th>
+                  <th className="py-2 pr-3 text-right">{t("expenses.amount")}</th>
+                  <th className="py-2 pr-3 text-right">{t("expenses.shares")}</th>
+                  <th className="py-2 text-right">{t("common.actions")}</th>
                 </tr>
               </thead>
               <tbody>
                 {result.expenses.map((expense) => (
-                  <tr key={expense.id} className="border-b border-slate-100">
-                    <td className="py-2">{expense.expenseDate}</td>
-                    <td className="py-2">{expense.description}</td>
-                    <td className="py-2">{kindLabel(expense.kind)}</td>
-                    <td className="py-2">{expense.payerName}</td>
-                    <td className="py-2 text-right">
+                  <tr key={expense.id} className="border-b border-slate-100 align-top">
+                    <td className="py-3 pr-3 text-slate-600">{expense.expenseDate}</td>
+                    <td className="py-3 pr-3 font-medium text-slate-800">{expense.description}</td>
+                    <td className="py-3 pr-3">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                          expense.kind === "one_time"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : expense.kind === "recurring"
+                              ? "bg-sky-50 text-sky-700"
+                              : "bg-violet-50 text-violet-700"
+                        }`}
+                      >
+                        {kindLabel(expense.kind)}
+                      </span>
+                    </td>
+                    <td className="py-3 pr-3">{expense.payerName}</td>
+                    <td className="py-3 pr-3 text-right tabular-nums">
                       {formatMoney(expense.amountMinor, expense.currency, locale)}
                     </td>
-                    <td className="py-2 text-right text-xs text-slate-600">
+                    <td className="py-3 pr-3 text-right text-xs text-slate-600">
                       {expense.shares
                         .map(
                           (share) =>
                             `${share.displayName} ${formatMoney(share.shareMinor, expense.currency, locale)}`
                         )
                         .join(" · ")}
+                    </td>
+                    <td className="py-3">
+                      <div className="flex flex-wrap items-center justify-end gap-3 text-xs">
+                        {expense.kind === "one_time" ? (
+                          <>
+                            <Link
+                              className="font-medium text-indigo-700 hover:text-indigo-900"
+                              href={`/expenses/${expense.id}`}
+                            >
+                              {t("common.edit")}
+                            </Link>
+                            <form action={deleteExpenseAction}>
+                              <input type="hidden" name="expenseId" value={expense.id} />
+                              <ConfirmButton
+                                message={t("expenses.deleteConfirm")}
+                                className="text-rose-600 hover:text-rose-800"
+                              >
+                                {t("common.delete")}
+                              </ConfirmButton>
+                            </form>
+                          </>
+                        ) : expense.kind === "mortgage_installment" && expense.mortgageId ? (
+                          <Link
+                            className="text-slate-500 hover:text-slate-800"
+                            href={`/mortgage/${expense.mortgageId}`}
+                          >
+                            {t("expenses.managedByMortgage")}
+                          </Link>
+                        ) : (
+                          <Link
+                            className="text-slate-500 hover:text-slate-800"
+                            href="/recurring"
+                          >
+                            {t("expenses.managedByRecurring")}
+                          </Link>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

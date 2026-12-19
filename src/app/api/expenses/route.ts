@@ -12,6 +12,7 @@ export async function GET(request: Request) {
       from: url.searchParams.get("from") ?? undefined,
       to: url.searchParams.get("to") ?? undefined,
       kind: url.searchParams.get("kind") ?? undefined,
+      manualOnly: url.searchParams.get("scope") === "manual",
       page: Number(url.searchParams.get("page") ?? 1),
       size: Number(url.searchParams.get("size") ?? 50),
     });

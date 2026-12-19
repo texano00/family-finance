@@ -11,9 +11,14 @@ import { login, logout, signup } from "@/server/services/auth";
 import { createFamily } from "@/server/services/families";
 import { acceptInvitation, createInvitation, revokeInvitation } from "@/server/services/invitations";
 import { changeRole, removeMember } from "@/server/services/members";
-import { createExpense } from "@/server/services/expenses";
+import { createExpense, deleteExpense, updateExpense } from "@/server/services/expenses";
 import { cancelRecurring, createRecurring } from "@/server/services/recurring";
-import { cancelMortgage, createMortgage } from "@/server/services/mortgages";
+import {
+  cancelMortgage,
+  createMortgage,
+  deleteMortgage,
+  updateMortgage,
+} from "@/server/services/mortgages";
 
 function errorCode(error: unknown): string {
   if (error instanceof HttpError) return error.code;
@@ -257,9 +262,36 @@ export async function cancelRecurringAction(form: FormData): Promise<void> {
   redirect("/recurring");
 }
 
+function numberField(form: FormData, key: string): number | undefined {
+  const raw = text(form, key).replace(",", ".");
+  if (!raw) return undefined;
+  return Number(raw);
+}
+
+function mortgagePayload(
+  context: NonNullable<Awaited<ReturnType<typeof getAuthContext>>>,
+  form: FormData
+) {
+  const participants = form.getAll("participants").map(String);
+  const interestSharePercent = numberField(form, "interestSharePercent");
+  return {
+    description: text(form, "description") || "Mortgage",
+    principalMinor: parseMoney(text(form, "principal"), context.membership!.currency),
+    taegBp: Math.round(Number((text(form, "taeg") || "0").replace(",", ".")) * 100),
+    termMonths: Number(text(form, "termMonths")),
+    firstDueDate: text(form, "firstDueDate"),
+    amortizationPlan: text(form, "amortizationPlan"),
+    ...(interestSharePercent !== undefined
+      ? { interestSharePercent }
+      : { contributionBasis: text(form, "contributionBasis") || "principal_only" }),
+    payerMembershipId: text(form, "payerMembershipId"),
+    participants,
+    split: { mode: "equal" as const },
+  };
+}
+
 export async function createMortgageAction(form: FormData): Promise<void> {
   const context = await familyContext("/mortgage");
-  const participants = form.getAll("participants").map(String);
   try {
     createMortgage(
       getDb(),
@@ -268,23 +300,50 @@ export async function createMortgageAction(form: FormData): Promise<void> {
         currency: context.membership!.currency,
         membershipId: context.membership!.membershipId,
       },
-      {
-        description: text(form, "description") || "Mortgage",
-        principalMinor: parseMoney(text(form, "principal"), context.membership!.currency),
-        taegBp: Math.round(Number(text(form, "taeg") || "0") * 100),
-        termMonths: Number(text(form, "termMonths")),
-        firstDueDate: text(form, "firstDueDate"),
-        amortizationPlan: text(form, "amortizationPlan"),
-        contributionBasis: text(form, "contributionBasis"),
-        payerMembershipId: text(form, "payerMembershipId"),
-        participants,
-        split: { mode: "equal" },
-      }
+      mortgagePayload(context, form)
     );
   } catch (error) {
     withError("/mortgage", error);
   }
   revalidatePath("/mortgage");
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  redirect("/mortgage");
+}
+
+export async function updateMortgageAction(form: FormData): Promise<void> {
+  const mortgageId = text(form, "mortgageId");
+  const context = await familyContext(`/mortgage/${mortgageId}/edit`);
+  try {
+    updateMortgage(
+      getDb(),
+      {
+        familyId: context.membership!.familyId,
+        currency: context.membership!.currency,
+        membershipId: context.membership!.membershipId,
+      },
+      mortgageId,
+      mortgagePayload(context, form)
+    );
+  } catch (error) {
+    withError(`/mortgage/${mortgageId}/edit`, error);
+  }
+  revalidatePath("/mortgage");
+  revalidatePath(`/mortgage/${mortgageId}`);
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  redirect(`/mortgage/${mortgageId}`);
+}
+
+export async function deleteMortgageAction(form: FormData): Promise<void> {
+  const context = await familyContext("/mortgage");
+  try {
+    deleteMortgage(getDb(), context.membership!.familyId, text(form, "mortgageId"));
+  } catch (error) {
+    withError("/mortgage", error);
+  }
+  revalidatePath("/mortgage");
+  revalidatePath("/expenses");
   revalidatePath("/dashboard");
   redirect("/mortgage");
 }
@@ -297,5 +356,41 @@ export async function cancelMortgageAction(form: FormData): Promise<void> {
     withError("/mortgage", error);
   }
   revalidatePath("/mortgage");
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
   redirect("/mortgage");
+}
+
+export async function updateExpenseAction(form: FormData): Promise<void> {
+  const expenseId = text(form, "expenseId");
+  const context = await familyContext(`/expenses/${expenseId}`);
+  try {
+    updateExpense(
+      getDb(),
+      {
+        familyId: context.membership!.familyId,
+        currency: context.membership!.currency,
+        membershipId: context.membership!.membershipId,
+      },
+      expenseId,
+      expensePayload(context, form)
+    );
+  } catch (error) {
+    withError(`/expenses/${expenseId}`, error);
+  }
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  redirect("/expenses");
+}
+
+export async function deleteExpenseAction(form: FormData): Promise<void> {
+  const context = await familyContext("/expenses");
+  try {
+    deleteExpense(getDb(), context.membership!.familyId, text(form, "expenseId"));
+  } catch (error) {
+    withError("/expenses", error);
+  }
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  redirect("/expenses");
 }

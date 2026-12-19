@@ -4,6 +4,37 @@
   color-scheme: light;
 }
 
-body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+html {
+  scroll-behavior: smooth;
 }
+
+body {
+  font-family:
+    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  background:
+    radial-gradient(1100px 560px at 8% -12%, rgba(79, 70, 229, 0.12), transparent 60%),
+    radial-gradient(900px 480px at 100% -4%, rgba(16, 185, 129, 0.09), transparent 55%),
+    #f6f7fb;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+::selection {
+  background: rgba(79, 70, 229, 0.18);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+main > * {
+  animation: rise 0.28s ease-out both;
+}
+

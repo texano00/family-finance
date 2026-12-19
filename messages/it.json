@@ -1,7 +1,12 @@
 {
   "common": {
+    "appName": "FamilyFinance",
+    "appTagline": "Le finanze di famiglia, chiare e condivise",
     "signOut": "Esci",
-    "apply": "Applica"
+    "apply": "Applica",
+    "actions": "Azioni",
+    "edit": "Modifica",
+    "delete": "Elimina"
   },
   "nav": {
     "dashboard": "Pannello",
@@ -39,6 +44,14 @@
   },
   "dashboard": {
     "title": "Pannello",
+    "kicker": "Panoramica",
+    "subtitle": "Spese, costi condivisi e come evolvono i saldi nel tempo.",
+    "overviewTitle": "Grafici di famiglia",
+    "familyTrend": "Andamento delle spese di famiglia",
+    "memberTrend": "Spese per membro nel tempo",
+    "balanceEvolution": "Evoluzione dei saldi nel tempo",
+    "byKindTitle": "Spese per tipo",
+    "chartFamilySpend": "Spesa di famiglia",
     "familyTotal": "Totale famiglia",
     "largestCreditor": "Maggiore creditore",
     "largestDebtor": "Maggiore debitore",
@@ -65,7 +78,14 @@
   },
   "expenses": {
     "title": "Spese",
+    "kicker": "Registro",
     "add": "Aggiungi spesa",
+    "scope": "Voci",
+    "scopeAll": "Tutte le spese",
+    "scopeManual": "Solo inserimenti manuali",
+    "deleteConfirm": "Eliminare questa spesa? L'operazione non è reversibile.",
+    "managedByMortgage": "Gestita dal mutuo",
+    "managedByRecurring": "Gestita dalla ricorrenza",
     "from": "Dal",
     "to": "Al",
     "kind": "Tipo",
@@ -99,6 +119,16 @@
     "valueHint": "Importo nella valuta della famiglia, o percentuale. Lascia vuoto per uguale/zero.",
     "save": "Salva spesa"
   },
+  "expenseEdit": {
+    "kicker": "Modifica spesa",
+    "title": "Dettagli della spesa",
+    "save": "Salva modifiche",
+    "cancel": "Annulla",
+    "delete": "Elimina spesa",
+    "notEditableTitle": "Questa voce non è modificabile qui",
+    "notEditableBody": "Solo le spese inserite manualmente possono essere modificate o eliminate. Ricorrenze e rate del mutuo si gestiscono dalla loro sezione.",
+    "openSource": "Apri la sezione di origine"
+  },
   "recurring": {
     "title": "Spese ricorrenti",
     "definitions": "Definizioni attive",
@@ -124,11 +154,12 @@
   },
   "mortgage": {
     "title": "Mutui",
+    "kicker": "Finanziamenti",
+    "editTitle": "Modifica mutuo",
     "existing": "Mutui esistenti",
     "empty": "Nessun mutuo.",
     "description": "Descrizione",
     "plan": "Piano",
-    "basis": "Base",
     "principal": "Capitale",
     "remaining": "Residuo",
     "sharedOutlay": "Condiviso / Esborso",
@@ -142,14 +173,20 @@
     "amortizationPlan": "Piano di ammortamento",
     "french": "Francese (rata costante)",
     "italian": "Italiano (quota capitale costante)",
-    "contributionBasis": "Base di contribuzione",
-    "basisHint": "Solo capitale: la famiglia condivide il capitale. Costo totale: la famiglia condivide capitale e interessi.",
-    "principalOnly": "Solo capitale",
-    "totalCost": "Costo totale",
-    "example": "Esempio: 100.000 di capitale con 60.000 di interessi danno un obbligo familiare di 100.000 con \"solo capitale\" e di 160.000 con \"costo totale\". Se il piano generato non corrisponde al tuo estratto conto, registra l'impegno come spesa ricorrente.",
+    "interestShare": "Quota interessi condivisa (%)",
+    "interestShareHint": "Quanto degli interessi concorre al bilancio familiare. 0% = solo capitale, 100% = rata intera, oppure una percentuale intermedia (es. 50%). Il capitale è sempre condiviso tra i partecipanti.",
+    "interestShareShort": "Interessi condivisi",
+    "deleteConfirm": "Eliminare questo mutuo e tutte le sue rate? L'operazione non è reversibile.",
+    "editHint": "Le rate con data precedente a oggi restano congelate. Vengono rigenerate solo le rate con data odierna o successiva.",
+    "example": "Esempio: 160 di capitale e 100 di interessi con il 50% di interessi condivisi danno 210 condivisi in famiglia, mentre l'esborso effettivo del pagatore resta 260.",
     "create": "Crea mutuo",
     "payer": "Pagato da",
     "participants": "Partecipanti"
+  },
+  "mortgageEdit": {
+    "detailsTitle": "Dettagli del mutuo",
+    "save": "Salva modifiche",
+    "cancel": "Annulla"
   },
   "mortgageDetail": {
     "back": "Indietro",
@@ -163,7 +200,8 @@
     "interest": "Interessi",
     "total": "Totale",
     "shares": "Quote",
-    "meta": "{count} rate · {plan} · base {basis} · TAEG {rate}%",
+    "meta": "{count} rate · {plan} · {basis} · TAEG {rate}%",
+    "interestShareValue": "interessi condivisi {value}",
     "showingFirst": " · prime {count} visualizzate"
   },
   "members": {
@@ -237,6 +275,10 @@
     "PARTICIPANT_NOT_ACTIVE": "Ogni partecipante deve essere un membro attivo.",
     "INVALID_AMOUNT": "Importo non valido.",
     "INVALID_AMOUNT_PRECISION": "Troppi decimali per questa valuta.",
+    "KIND_NOT_EDITABLE": "Solo le spese inserite manualmente possono essere modificate o eliminate.",
+    "PRINCIPAL_BELOW_REPAID": "Il nuovo capitale è inferiore al capitale già rimborsato.",
+    "TERM_BELOW_ELAPSED": "La nuova durata è inferiore alle rate già trascorse.",
+    "NO_FUTURE_INSTALLMENTS": "Non restano rate future da ricalcolare.",
     "VALIDATION_FAILED": "Controlla i campi."
   },
   "emails": {

@@ -33,33 +33,42 @@ export default async function DashboardPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{t("dashboard.title")}</h1>
-        <form className="flex flex-wrap items-end gap-2 text-sm" method="get">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
+            {t("dashboard.kicker")}
+          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("dashboard.title")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t("dashboard.subtitle")}</p>
+        </div>
+        <form
+          className="flex flex-wrap items-end gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 text-sm shadow-sm"
+          method="get"
+        >
           <label className="space-y-1">
-            <span className="block text-xs text-slate-500">{t("dashboard.from")}</span>
+            <span className="block text-xs font-medium text-slate-500">{t("dashboard.from")}</span>
             <input
               type="date"
               name="from"
               defaultValue={params.from ?? ""}
-              className="rounded border border-slate-300 px-2 py-1"
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1"
             />
           </label>
           <label className="space-y-1">
-            <span className="block text-xs text-slate-500">{t("dashboard.to")}</span>
+            <span className="block text-xs font-medium text-slate-500">{t("dashboard.to")}</span>
             <input
               type="date"
               name="to"
               defaultValue={params.to ?? ""}
-              className="rounded border border-slate-300 px-2 py-1"
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1"
             />
           </label>
           <label className="space-y-1">
-            <span className="block text-xs text-slate-500">{t("dashboard.kinds")}</span>
+            <span className="block text-xs font-medium text-slate-500">{t("dashboard.kinds")}</span>
             <select
               name="kinds"
               defaultValue={params.kinds ?? ""}
-              className="rounded border border-slate-300 px-2 py-1"
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1"
             >
               <option value="">{t("dashboard.all")}</option>
               <option value="one_time">{t("dashboard.oneTime")}</option>
@@ -68,7 +77,10 @@ export default async function DashboardPage({
               <option value={KINDS.join(",")}>{t("dashboard.all")}</option>
             </select>
           </label>
-          <button className="rounded bg-slate-900 px-3 py-1.5 text-white" type="submit">
+          <button
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
+            type="submit"
+          >
             {t("common.apply")}
           </button>
         </form>
@@ -76,10 +88,10 @@ export default async function DashboardPage({
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Card title={t("dashboard.familyTotal")}>
-          <p className="text-2xl font-semibold">{money(total)}</p>
+          <p className="text-2xl font-semibold tabular-nums">{money(total)}</p>
         </Card>
         <Card title={t("dashboard.largestCreditor")}>
-          <p className="text-lg">
+          <p className="text-lg font-medium">
             {creditors.length > 0
               ? `${creditors.reduce((best, member) => (member.netMinor > best.netMinor ? member : best)).displayName} ${money(
                   Math.max(...creditors.map((member) => member.netMinor))
@@ -88,7 +100,7 @@ export default async function DashboardPage({
           </p>
         </Card>
         <Card title={t("dashboard.largestDebtor")}>
-          <p className="text-lg">
+          <p className="text-lg font-medium">
             {debtors.length > 0
               ? `${debtors.reduce((worst, member) => (member.netMinor < worst.netMinor ? member : worst)).displayName} ${money(
                   Math.min(...debtors.map((member) => member.netMinor))
@@ -98,8 +110,8 @@ export default async function DashboardPage({
         </Card>
       </div>
 
-      <Card title={t("dashboard.expenseDistribution")}>
-        {data.members.length === 0 ? (
+      <Card title={t("dashboard.overviewTitle")}>
+        {data.trend.months.length === 0 ? (
           <div className="space-y-3 text-sm text-slate-600">
             <p>{t("dashboard.noExpenses")}</p>
             <Button href="/expenses/new" variant="secondary">
@@ -109,6 +121,8 @@ export default async function DashboardPage({
         ) : (
           <BalanceCharts
             members={data.members}
+            trend={data.trend}
+            byKind={data.byKind}
             exponent={minorUnitExponent(membership.currency)}
             currency={membership.currency}
           />

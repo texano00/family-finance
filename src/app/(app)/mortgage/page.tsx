@@ -8,8 +8,13 @@ import { formatMoney } from "@/lib/money";
 import { todayISO } from "@/lib/dates";
 import { Card, ErrorBanner } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Field, Input, Select } from "@/components/ui/field";
-import { cancelMortgageAction, createMortgageAction } from "@/app/actions";
+import {
+  cancelMortgageAction,
+  createMortgageAction,
+  deleteMortgageAction,
+} from "@/app/actions";
 
 export default async function MortgagePage({
   searchParams,
@@ -25,72 +30,105 @@ export default async function MortgagePage({
   );
   const mortgages = listMortgages(getDb(), membership.familyId);
   const money = (amount: number) => formatMoney(amount, membership.currency, locale);
+  const percent = (bp: number) =>
+    `${(bp / 100).toLocaleString(locale, { maximumFractionDigits: 2 })}%`;
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">{t("mortgage.title")}</h1>
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
+          {t("mortgage.kicker")}
+        </p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("mortgage.title")}</h1>
+      </div>
       <ErrorBanner code={params.error} />
 
       <Card title={t("mortgage.existing")}>
         {mortgages.length === 0 ? (
-          <p className="text-sm text-slate-600">{t("mortgage.empty")}</p>
+          <p className="text-sm text-slate-500">{t("mortgage.empty")}</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-slate-600">
-                <th className="py-2">{t("mortgage.description")}</th>
-                <th className="py-2">{t("mortgage.plan")}</th>
-                <th className="py-2">{t("mortgage.basis")}</th>
-                <th className="py-2 text-right">{t("mortgage.principal")}</th>
-                <th className="py-2 text-right">{t("mortgage.remaining")}</th>
-                <th className="py-2 text-right">{t("mortgage.sharedOutlay")}</th>
-                <th className="py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {mortgages.map((mortgage) => (
-                <tr key={mortgage.mortgageId} className="border-b border-slate-100">
-                  <td className="py-2">
-                    <Link className="underline" href={`/mortgage/${mortgage.mortgageId}`}>
-                      {mortgage.description}
-                    </Link>
-                  </td>
-                  <td className="py-2">
-                    {mortgage.amortizationPlan === "french"
-                      ? t("mortgage.french")
-                      : t("mortgage.italian")}
-                  </td>
-                  <td className="py-2">
-                    {mortgage.contributionBasis === "principal_only"
-                      ? t("mortgage.principalOnly")
-                      : t("mortgage.totalCost")}
-                  </td>
-                  <td className="py-2 text-right">{money(mortgage.principalMinor)}</td>
-                  <td className="py-2 text-right">{money(mortgage.remainingPrincipalMinor)}</td>
-                  <td className="py-2 text-right text-xs">
-                    {money(mortgage.familySharedMinor)} / {money(mortgage.payerOutlayMinor)}
-                  </td>
-                  <td className="py-2 text-right">
-                    {mortgage.canceledAt ? (
-                      <span className="text-xs text-slate-500">{t("mortgage.canceled")}</span>
-                    ) : (
-                      <form action={cancelMortgageAction}>
-                        <input type="hidden" name="mortgageId" value={mortgage.mortgageId} />
-                        <button className="text-xs underline" type="submit">
-                          {t("mortgage.cancelFuture")}
-                        </button>
-                      </form>
-                    )}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+                  <th className="py-2 pr-3">{t("mortgage.description")}</th>
+                  <th className="py-2 pr-3">{t("mortgage.plan")}</th>
+                  <th className="py-2 pr-3">{t("mortgage.interestShareShort")}</th>
+                  <th className="py-2 pr-3 text-right">{t("mortgage.principal")}</th>
+                  <th className="py-2 pr-3 text-right">{t("mortgage.remaining")}</th>
+                  <th className="py-2 pr-3 text-right">{t("mortgage.sharedOutlay")}</th>
+                  <th className="py-2 text-right">{t("common.actions")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {mortgages.map((mortgage) => (
+                  <tr key={mortgage.mortgageId} className="border-b border-slate-100 align-top">
+                    <td className="py-3 pr-3">
+                      <Link
+                        className="font-medium text-indigo-700 hover:text-indigo-900"
+                        href={`/mortgage/${mortgage.mortgageId}`}
+                      >
+                        {mortgage.description}
+                      </Link>
+                    </td>
+                    <td className="py-3 pr-3 text-slate-600">
+                      {mortgage.amortizationPlan === "french"
+                        ? t("mortgage.french")
+                        : t("mortgage.italian")}
+                    </td>
+                    <td className="py-3 pr-3">
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
+                        {percent(mortgage.interestShareBp)}
+                      </span>
+                    </td>
+                    <td className="py-3 pr-3 text-right tabular-nums">
+                      {money(mortgage.principalMinor)}
+                    </td>
+                    <td className="py-3 pr-3 text-right tabular-nums">
+                      {money(mortgage.remainingPrincipalMinor)}
+                    </td>
+                    <td className="py-3 pr-3 text-right text-xs tabular-nums text-slate-500">
+                      {money(mortgage.familySharedMinor)} / {money(mortgage.payerOutlayMinor)}
+                    </td>
+                    <td className="py-3">
+                      <div className="flex flex-wrap items-center justify-end gap-3 text-xs">
+                        <Link
+                          className="font-medium text-slate-600 hover:text-slate-900"
+                          href={`/mortgage/${mortgage.mortgageId}/edit`}
+                        >
+                          {t("common.edit")}
+                        </Link>
+                        {mortgage.canceledAt ? (
+                          <span className="text-slate-400">{t("mortgage.canceled")}</span>
+                        ) : (
+                          <form action={cancelMortgageAction}>
+                            <input type="hidden" name="mortgageId" value={mortgage.mortgageId} />
+                            <button className="text-slate-600 hover:text-slate-900" type="submit">
+                              {t("mortgage.cancelFuture")}
+                            </button>
+                          </form>
+                        )}
+                        <form action={deleteMortgageAction}>
+                          <input type="hidden" name="mortgageId" value={mortgage.mortgageId} />
+                          <ConfirmButton
+                            message={t("mortgage.deleteConfirm")}
+                            className="text-rose-600 hover:text-rose-800"
+                          >
+                            {t("common.delete")}
+                          </ConfirmButton>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
 
       <Card title={t("mortgage.addTitle")}>
-        <form action={createMortgageAction} className="space-y-4">
+        <form action={createMortgageAction} className="space-y-5">
           <Field label={t("mortgage.description")}>
             <Input name="description" defaultValue="Mortgage" maxLength={200} />
           </Field>
@@ -113,11 +151,16 @@ export default async function MortgagePage({
                 <option value="italian">{t("mortgage.italian")}</option>
               </Select>
             </Field>
-            <Field label={t("mortgage.contributionBasis")} hint={t("mortgage.basisHint")}>
-              <Select name="contributionBasis" defaultValue="principal_only">
-                <option value="principal_only">{t("mortgage.principalOnly")}</option>
-                <option value="total_cost">{t("mortgage.totalCost")}</option>
-              </Select>
+            <Field label={t("mortgage.interestShare")} hint={t("mortgage.interestShareHint")}>
+              <Input
+                name="interestSharePercent"
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                required
+                defaultValue={0}
+              />
             </Field>
           </div>
           <Field label={t("mortgage.payer")}>
@@ -133,14 +176,21 @@ export default async function MortgagePage({
             <legend className="text-sm font-medium text-slate-700">
               {t("mortgage.participants")}
             </legend>
-            {members.map((member) => (
-              <label key={member.id} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="participants" value={member.id} defaultChecked />
-                {member.displayName}
-              </label>
-            ))}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {members.map((member) => (
+                <label
+                  key={member.id}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm"
+                >
+                  <input type="checkbox" name="participants" value={member.id} defaultChecked />
+                  {member.displayName}
+                </label>
+              ))}
+            </div>
           </fieldset>
-          <p className="text-xs text-slate-500">{t("mortgage.example")}</p>
+          <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            {t("mortgage.example")}
+          </p>
           <Button>{t("mortgage.create")}</Button>
         </form>
       </Card>

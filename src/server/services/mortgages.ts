@@ -16,7 +16,8 @@ export const mortgageInputSchema = z.object({
   termMonths: z.number().int().min(1).max(600),
   firstDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   amortizationPlan: z.enum(["french", "italian"]),
-  contributionBasis: z.enum(["principal_only", "total_cost"]),
+  contributionBasis: z.enum(["principal_only", "total_cost"]).optional(),
+  interestSharePercent: z.number().min(0).max(100).optional(),
   payerMembershipId: z.string().min(1),
   participants: z.array(z.string().min(1)).min(1),
   split: splitSchema.default({ mode: "equal" }),
@@ -30,8 +31,26 @@ export interface MortgageContext {
   membershipId: string;
 }
 
-function sharedAmount(row: InstallmentRow, basis: "principal_only" | "total_cost"): number {
-  return basis === "principal_only" ? row.principalMinor : row.totalMinor;
+/** Converts the configured interest sharing into basis points (0 = principal only, 10000 = total cost). */
+function resolveInterestShareBp(input: MortgageInput): number {
+  if (input.interestSharePercent !== undefined) {
+    return Math.round(input.interestSharePercent * 100);
+  }
+  return input.contributionBasis === "total_cost" ? 10_000 : 0;
+}
+
+function contributionBasisFor(interestShareBp: number): "principal_only" | "total_cost" {
+  return interestShareBp === 0 ? "principal_only" : "total_cost";
+}
+
+function sharedInterestMinor(interestMinor: number, interestShareBp: number): number {
+  if (interestShareBp <= 0 || interestMinor <= 0) return 0;
+  if (interestShareBp >= 10_000) return interestMinor;
+  return Math.min(interestMinor, Math.floor((interestMinor * interestShareBp + 5_000) / 10_000));
+}
+
+function sharedAmount(row: InstallmentRow, interestShareBp: number): number {
+  return row.principalMinor + sharedInterestMinor(row.interestMinor, interestShareBp);
 }
 
 function insertInstallments(
@@ -39,13 +58,13 @@ function insertInstallments(
   context: MortgageContext,
   mortgageId: string,
   rows: InstallmentRow[],
-  basis: "principal_only" | "total_cost",
+  interestShareBp: number,
   input: MortgageInput,
   indexOffset = 0,
   now = new Date().toISOString()
 ) {
   for (const row of rows) {
-    const shared = sharedAmount(row, basis);
+    const shared = sharedAmount(row, interestShareBp);
     if (shared <= 0) continue;
     const shares = computeShares(shared, input.participants, input.split);
     const expenseId = uuidv7();
@@ -102,6 +121,7 @@ export function createMortgage(
     plan: input.amortizationPlan,
   });
   const summary = summarizeSchedule(rows);
+  const interestShareBp = resolveInterestShareBp(input);
   const now = new Date().toISOString();
   const mortgageId = uuidv7();
 
@@ -116,7 +136,8 @@ export function createMortgage(
         termMonths: input.termMonths,
         firstDueDate: input.firstDueDate,
         amortizationPlan: input.amortizationPlan,
-        contributionBasis: input.contributionBasis,
+        contributionBasis: contributionBasisFor(interestShareBp),
+        interestShareBp,
         payerMembershipId: input.payerMembershipId,
         computedInterestMinor: summary.interestMinor,
         computedTotalMinor: summary.totalMinor,
@@ -126,7 +147,7 @@ export function createMortgage(
       })
       .run();
 
-    insertInstallments(tx, context, mortgageId, rows, input.contributionBasis, input, 0, now);
+    insertInstallments(tx, context, mortgageId, rows, interestShareBp, input, 0, now);
   });
 
   return {
@@ -145,6 +166,8 @@ export interface MortgageSummaryRow {
   termMonths: number;
   amortizationPlan: string;
   contributionBasis: string;
+  interestShareBp: number;
+  payerMembershipId: string;
   firstDueDate: string;
   computedInterestMinor: number;
   computedTotalMinor: number;
@@ -175,6 +198,8 @@ export function listMortgages(db: AppDatabase, familyId: string): MortgageSummar
       termMonths: row.termMonths,
       amortizationPlan: row.amortizationPlan,
       contributionBasis: row.contributionBasis,
+      interestShareBp: row.interestShareBp,
+      payerMembershipId: row.payerMembershipId,
       firstDueDate: row.firstDueDate,
       computedInterestMinor: row.computedInterestMinor,
       computedTotalMinor: row.computedTotalMinor,
@@ -184,6 +209,22 @@ export function listMortgages(db: AppDatabase, familyId: string): MortgageSummar
       canceledAt: row.canceledAt,
     };
   });
+}
+
+export function getMortgageForEdit(
+  db: AppDatabase,
+  familyId: string,
+  mortgageId: string
+): MortgageSummaryRow & { participants: string[] } {
+  const summary = listMortgages(db, familyId).find((row) => row.mortgageId === mortgageId);
+  if (!summary) throw new HttpError(404, "NOT_FOUND");
+  const participants = db.all(sql`
+    SELECT DISTINCT s.membership_id AS membershipId
+    FROM expense_shares s
+    JOIN expenses e ON e.id = s.expense_id
+    WHERE e.family_id = ${familyId} AND e.mortgage_id = ${mortgageId}
+  `) as unknown as { membershipId: string }[];
+  return { ...summary, participants: participants.map((row) => row.membershipId) };
 }
 
 function sqlAggregates(familyId: string, mortgageId: string) {
@@ -309,6 +350,12 @@ export function updateMortgage(
   const pastInterest = past.reduce((sum, item) => sum + (item.interestMinor ?? 0), 0);
   const remainingPrincipal = input.principalMinor - pastPrincipal;
   const remainingTerm = input.termMonths - pastCount;
+  if (remainingPrincipal < 0) throw new HttpError(422, "PRINCIPAL_BELOW_REPAID");
+  if (remainingTerm < 0) throw new HttpError(422, "TERM_BELOW_ELAPSED");
+  if (remainingTerm === 0 && remainingPrincipal > 0) {
+    throw new HttpError(422, "NO_FUTURE_INSTALLMENTS");
+  }
+  const interestShareBp = resolveInterestShareBp(input);
   const now = new Date().toISOString();
 
   db.transaction((tx) => {
@@ -326,7 +373,7 @@ export function updateMortgage(
         plan: input.amortizationPlan,
       });
       futureInterest = summarizeSchedule(rows).interestMinor;
-      insertInstallments(tx, context, mortgageId, rows, input.contributionBasis, input, pastCount, now);
+      insertInstallments(tx, context, mortgageId, rows, interestShareBp, input, pastCount, now);
     }
 
     const interestTotal = pastInterest + futureInterest;
@@ -338,7 +385,8 @@ export function updateMortgage(
         termMonths: input.termMonths,
         firstDueDate: input.firstDueDate,
         amortizationPlan: input.amortizationPlan,
-        contributionBasis: input.contributionBasis,
+        contributionBasis: contributionBasisFor(interestShareBp),
+        interestShareBp,
         payerMembershipId: input.payerMembershipId,
         computedInterestMinor: interestTotal,
         computedTotalMinor: input.principalMinor + interestTotal,
@@ -347,6 +395,16 @@ export function updateMortgage(
       .where(eq(mortgages.id, mortgageId))
       .run();
   });
+}
+
+export function deleteMortgage(db: AppDatabase, familyId: string, mortgageId: string): void {
+  const row = db
+    .select({ id: mortgages.id })
+    .from(mortgages)
+    .where(and(eq(mortgages.id, mortgageId), eq(mortgages.familyId, familyId)))
+    .get();
+  if (!row) throw new HttpError(404, "NOT_FOUND");
+  db.delete(mortgages).where(eq(mortgages.id, mortgageId)).run();
 }
 
 export function cancelMortgage(

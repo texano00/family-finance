@@ -121,6 +121,7 @@ export const mortgages = sqliteTable("mortgages", {
   firstDueDate: text("first_due_date").notNull(),
   amortizationPlan: text("amortization_plan").notNull(),
   contributionBasis: text("contribution_basis").notNull(),
+  interestShareBp: integer("interest_share_bp").notNull().default(10000),
   payerMembershipId: text("payer_membership_id")
     .notNull()
     .references(() => memberships.id),

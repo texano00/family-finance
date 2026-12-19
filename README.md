@@ -1,8 +1,9 @@
-# Personal Finance
+# FamilyFinance
 
 A self-hosted family finance monolith: invite-only membership with admin/member roles, one-time and
-recurring expenses, a mortgage expense type with French/Italian amortization, and a dashboard that
-shows how costs are shared. Governance lives in `.specify/memory/constitution.md`.
+recurring expenses, a mortgage expense type with French/Italian amortization, and a dashboard with
+per-member and family charts that show how costs are shared and how balances evolve over time.
+Governance lives in `.specify/memory/constitution.md`.
 
 ## Stack
 
@@ -54,12 +55,16 @@ npm run seed:demo           # 5 members and 5,000 expenses into an empty databas
   admin can never be demoted or removed.
 - **Expenses**: every expense records a payer, participants, and a split (equal by default, or
   custom amounts/percentages that must sum exactly). Amounts are stored as integer minor units.
+  Only manually entered expenses can be edited or deleted; the ledger can filter to manual entries
+  only.
 - **Recurring**: occurrences are materialized as expense rows for the whole start/end window. Edits
   regenerate only future occurrences; the past is never rewritten.
-- **Mortgage**: enter principal, TAEG, term, plan, and contribution basis. `Principal only` shares
-  the principal; `Total cost` shares principal plus interest. The payer's actual outlay is tracked
-  separately so family balances always sum to zero. If the generated schedule does not match the
-  bank, record the commitment as a recurring expense instead.
+- **Mortgage**: enter principal, TAEG, term, plan, and how much of the interest counts toward the
+  family balance (0%, 100%, or any intermediate percentage). Principal is always shared among the
+  participants; the payer's actual outlay is tracked separately so family balances always sum to
+  zero. Existing mortgages can be edited (future installments are recalculated while elapsed ones
+  stay frozen) or deleted. If the generated schedule does not match the bank, record the commitment
+  as a recurring expense instead.
 - **Balances**: derived on read; a non-zero sum raises an error instead of showing wrong numbers.
 - **Exports**: `/api/export/transactions` (CSV) and `/api/export/database` (SQLite copy).
 - **Health**: `GET /api/health` returns `200` when the database is readable.

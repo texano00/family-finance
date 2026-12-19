@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/server/db/client";
 import { handleRoute } from "@/server/http/errors";
 import { requireFamily } from "@/server/auth/guards";
-import { cancelMortgage, updateMortgage } from "@/server/services/mortgages";
+import { cancelMortgage, deleteMortgage, updateMortgage } from "@/server/services/mortgages";
 
 export async function PATCH(
   request: Request,
@@ -26,13 +26,18 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   return handleRoute(async () => {
     const context = await requireFamily();
     const { id } = await params;
-    cancelMortgage(getDb(), context.membership.familyId, id);
+    const mode = new URL(request.url).searchParams.get("mode");
+    if (mode === "cancel") {
+      cancelMortgage(getDb(), context.membership.familyId, id);
+    } else {
+      deleteMortgage(getDb(), context.membership.familyId, id);
+    }
     return new NextResponse(null, { status: 204 });
   });
 }

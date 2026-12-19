@@ -8,6 +8,7 @@ import {
   updateExpense,
 } from "@/server/services/expenses";
 import { getBalances } from "@/server/services/balances";
+import { createRecurring } from "@/server/services/recurring";
 
 let testDb: TestDatabase;
 
@@ -102,6 +103,64 @@ describe("expenses", () => {
     deleteExpense(testDb.db, family.familyId, expenseId);
     const after = getBalances(testDb.db, family.familyId, family.currency);
     expect(after.members.every((member) => member.netMinor === 0)).toBe(true);
+  });
+
+  it("filters manually entered expenses separately from generated ones", () => {
+    const { family, context } = setup();
+    const [ada, bob] = family.members;
+    createExpense(testDb.db, context, {
+      description: "Manual",
+      amountMinor: 1000,
+      expenseDate: "2026-01-10",
+      payerMembershipId: ada.membershipId,
+      participants: [ada.membershipId, bob.membershipId],
+      split: { mode: "equal" },
+    });
+    createRecurring(testDb.db, context, {
+      description: "Rent",
+      amountMinor: 80000,
+      payerMembershipId: ada.membershipId,
+      participants: [ada.membershipId, bob.membershipId],
+      split: { mode: "equal" },
+      frequency: "monthly",
+      startDate: "2030-01-01",
+      endDate: "2030-02-01",
+    });
+
+    expect(listExpenses(testDb.db, family.familyId).total).toBe(3);
+    const manual = listExpenses(testDb.db, family.familyId, { manualOnly: true });
+    expect(manual.total).toBe(1);
+    expect(manual.expenses[0].description).toBe("Manual");
+  });
+
+  it("only lets manually entered expenses be edited or deleted", () => {
+    const { family, context } = setup();
+    const [ada, bob] = family.members;
+    createRecurring(testDb.db, context, {
+      description: "Rent",
+      amountMinor: 80000,
+      payerMembershipId: ada.membershipId,
+      participants: [ada.membershipId, bob.membershipId],
+      split: { mode: "equal" },
+      frequency: "monthly",
+      startDate: "2030-01-01",
+      endDate: "2030-01-01",
+    });
+    const generated = listExpenses(testDb.db, family.familyId, { kind: "recurring" }).expenses[0];
+    const payload = {
+      description: "Changed",
+      amountMinor: 90000,
+      expenseDate: "2030-01-01",
+      payerMembershipId: ada.membershipId,
+      participants: [ada.membershipId, bob.membershipId],
+      split: { mode: "equal" as const },
+    };
+    expect(() => updateExpense(testDb.db, context, generated.id, payload)).toThrow(
+      "KIND_NOT_EDITABLE"
+    );
+    expect(() => deleteExpense(testDb.db, family.familyId, generated.id)).toThrow(
+      "KIND_NOT_EDITABLE"
+    );
   });
 
   it("rejects expenses for inactive participants", () => {

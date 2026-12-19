@@ -1,7 +1,12 @@
 {
   "common": {
+    "appName": "FamilyFinance",
+    "appTagline": "Family finances, clear and shared",
     "signOut": "Sign out",
-    "apply": "Apply"
+    "apply": "Apply",
+    "actions": "Actions",
+    "edit": "Edit",
+    "delete": "Delete"
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -39,6 +44,14 @@
   },
   "dashboard": {
     "title": "Dashboard",
+    "kicker": "Overview",
+    "subtitle": "Spending, shared costs and how balances evolve over time.",
+    "overviewTitle": "Family charts",
+    "familyTrend": "Family spending trend",
+    "memberTrend": "Spending by member over time",
+    "balanceEvolution": "Balance evolution over time",
+    "byKindTitle": "Spending by kind",
+    "chartFamilySpend": "Family spend",
     "familyTotal": "Family total",
     "largestCreditor": "Largest creditor",
     "largestDebtor": "Largest debtor",
@@ -65,7 +78,14 @@
   },
   "expenses": {
     "title": "Expenses",
+    "kicker": "Ledger",
     "add": "Add expense",
+    "scope": "Entries",
+    "scopeAll": "All expenses",
+    "scopeManual": "Manual entries only",
+    "deleteConfirm": "Delete this expense? This cannot be undone.",
+    "managedByMortgage": "Managed by mortgage",
+    "managedByRecurring": "Managed by recurring series",
     "from": "From",
     "to": "To",
     "kind": "Kind",
@@ -99,6 +119,16 @@
     "valueHint": "Amount in family currency, or percent. Leave blank for equal/zero.",
     "save": "Save expense"
   },
+  "expenseEdit": {
+    "kicker": "Edit expense",
+    "title": "Expense details",
+    "save": "Save changes",
+    "cancel": "Cancel",
+    "delete": "Delete expense",
+    "notEditableTitle": "This entry cannot be edited here",
+    "notEditableBody": "Only manually entered expenses can be edited or deleted. Recurring series and mortgage installments are managed from their own section.",
+    "openSource": "Open the source section"
+  },
   "recurring": {
     "title": "Recurring expenses",
     "definitions": "Active definitions",
@@ -124,11 +154,12 @@
   },
   "mortgage": {
     "title": "Mortgages",
+    "kicker": "Financing",
+    "editTitle": "Edit mortgage",
     "existing": "Existing mortgages",
     "empty": "No mortgages yet.",
     "description": "Description",
     "plan": "Plan",
-    "basis": "Basis",
     "principal": "Principal",
     "remaining": "Remaining",
     "sharedOutlay": "Shared / Outlay",
@@ -142,14 +173,20 @@
     "amortizationPlan": "Amortization plan",
     "french": "French (constant installment)",
     "italian": "Italian (constant principal)",
-    "contributionBasis": "Contribution basis",
-    "basisHint": "Principal only: family shares the principal. Total cost: family shares principal plus interest.",
-    "principalOnly": "Principal only",
-    "totalCost": "Total cost",
-    "example": "Example: 100,000 principal with 60,000 interest yields a 100,000 family obligation with \"principal only\" and 160,000 with \"total cost\". If the generated schedule does not match your statement, record the commitment as a recurring expense instead.",
+    "interestShare": "Shared interest (%)",
+    "interestShareHint": "How much of the interest counts toward the family balance. 0% = principal only, 100% = full installment, or any intermediate percentage (e.g. 50%). Principal is always shared among participants.",
+    "interestShareShort": "Interest shared",
+    "deleteConfirm": "Delete this mortgage and all its installments? This cannot be undone.",
+    "editHint": "Installments dated before today stay frozen. Only installments dated today or later are regenerated from the new values.",
+    "example": "Example: 160 principal and 100 interest with 50% shared interest gives 210 shared in the family, while the payer's actual outlay remains 260.",
     "create": "Create mortgage",
     "payer": "Payer",
     "participants": "Participants"
+  },
+  "mortgageEdit": {
+    "detailsTitle": "Mortgage details",
+    "save": "Save changes",
+    "cancel": "Cancel"
   },
   "mortgageDetail": {
     "back": "Back",
@@ -163,7 +200,8 @@
     "interest": "Interest",
     "total": "Total",
     "shares": "Shares",
-    "meta": "{count} installments · {plan} · basis {basis} · TAEG {rate}%",
+    "meta": "{count} installments · {plan} · {basis} · TAEG {rate}%",
+    "interestShareValue": "interest shared {value}",
     "showingFirst": " · showing first {count}"
   },
   "members": {
@@ -237,6 +275,10 @@
     "PARTICIPANT_NOT_ACTIVE": "Every participant must be an active member.",
     "INVALID_AMOUNT": "Invalid amount.",
     "INVALID_AMOUNT_PRECISION": "Too many decimals for this currency.",
+    "KIND_NOT_EDITABLE": "Only manually entered expenses can be edited or deleted.",
+    "PRINCIPAL_BELOW_REPAID": "The new principal is lower than the principal already repaid.",
+    "TERM_BELOW_ELAPSED": "The new term is shorter than the installments already elapsed.",
+    "NO_FUTURE_INSTALLMENTS": "No future installments remain to recalculate.",
     "VALIDATION_FAILED": "Please check the fields."
   },
   "emails": {

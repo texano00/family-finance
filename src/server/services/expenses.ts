@@ -94,6 +94,7 @@ export function updateExpense(
     .where(and(eq(expenses.id, expenseId), eq(expenses.familyId, context.familyId)))
     .get();
   if (!current) throw new HttpError(404, "NOT_FOUND");
+  if (current.kind !== "one_time") throw new HttpError(409, "KIND_NOT_EDITABLE");
 
   validateParticipants(db, context, input);
   const shares = computeShares(input.amountMinor, input.participants, input.split);
@@ -105,8 +106,7 @@ export function updateExpense(
         amountMinor: input.amountMinor,
         expenseDate: input.expenseDate,
         payerMembershipId: input.payerMembershipId,
-        payerOutlayMinor:
-          current.kind === "mortgage_installment" ? current.payerOutlayMinor : input.amountMinor,
+        payerOutlayMinor: input.amountMinor,
         updatedAt: new Date().toISOString(),
       })
       .where(eq(expenses.id, expenseId))
@@ -127,12 +127,13 @@ export function updateExpense(
 
 export function deleteExpense(db: AppDatabase, familyId: string, expenseId: string): void {
   const current = db
-    .select({ id: expenses.id, familyId: expenses.familyId })
+    .select({ id: expenses.id, familyId: expenses.familyId, kind: expenses.kind })
     .from(expenses)
     .where(eq(expenses.id, expenseId))
     .get();
   if (!current) throw new HttpError(404, "NOT_FOUND");
   assertOwnedFamily(familyId, current.familyId);
+  if (current.kind !== "one_time") throw new HttpError(409, "KIND_NOT_EDITABLE");
   db.delete(expenses).where(eq(expenses.id, expenseId)).run();
 }
 
@@ -158,6 +159,7 @@ export interface ExpenseFilters {
   from?: string;
   to?: string;
   kind?: string;
+  manualOnly?: boolean;
   page?: number;
   size?: number;
 }
@@ -171,6 +173,7 @@ export function listExpenses(
   if (filters.from) conditions.push(gte(expenses.expenseDate, filters.from));
   if (filters.to) conditions.push(lte(expenses.expenseDate, filters.to));
   if (filters.kind) conditions.push(eq(expenses.kind, filters.kind));
+  if (filters.manualOnly) conditions.push(eq(expenses.kind, "one_time"));
 
   const page = Math.max(1, filters.page ?? 1);
   const size = Math.min(200, Math.max(1, filters.size ?? 50));

@@ -59,4 +59,18 @@ describe("dashboard", () => {
     const oneTime = dashboard.byKind.find((row) => row.kind === "one_time");
     expect(oneTime?.amountMinor).toBe(4000);
   });
+
+  it("exposes monthly family and per-member trends with cumulative balances", () => {
+    const { family, ada, bob } = setup();
+    const dashboard = getDashboard(testDb.db, family.familyId, family.currency);
+    expect(dashboard.trend.months).toEqual(["2026-01", "2026-02"]);
+    expect(dashboard.trend.familySpendMinor).toEqual([1000, 3000]);
+
+    const adaTrend = dashboard.trend.members.find((m) => m.membershipId === ada.membershipId);
+    const bobTrend = dashboard.trend.members.find((m) => m.membershipId === bob.membershipId);
+    expect(adaTrend?.paidMinor).toEqual([1000, 3000]);
+    expect(adaTrend?.shareMinor).toEqual([500, 1500]);
+    expect(adaTrend?.cumulativeNetMinor).toEqual([500, 2000]);
+    expect(bobTrend?.cumulativeNetMinor).toEqual([-500, -2000]);
+  });
 });
