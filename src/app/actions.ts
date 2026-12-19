@@ -266,14 +266,15 @@ export async function createIncomeAction(form: FormData): Promise<void> {
         membershipId: context.membership!.membershipId,
       },
       {
+        kind: text(form, "kind") || "recurring",
         description: text(form, "description"),
         amountMinor: parseMoney(text(form, "amount"), currency),
         receiverMembershipId: text(form, "receiverMembershipId"),
         participants,
         split: collectSplit(form, participants, currency),
-        frequency: text(form, "frequency"),
+        frequency: text(form, "frequency") || "monthly",
         startDate: text(form, "startDate"),
-        endDate: text(form, "endDate"),
+        endDate: text(form, "endDate") || undefined,
       }
     );
   } catch (error) {

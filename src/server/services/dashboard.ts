@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
-import { getBalances, type BalanceFilter } from "./balances";
+import { todayISO } from "@/lib/dates";
+import { getBalances, type BalanceFilter, type Balances } from "./balances";
 
 export interface DashboardTrendMember {
   membershipId: string;
@@ -16,6 +17,31 @@ export interface DashboardTrend {
   members: DashboardTrendMember[];
 }
 
+export interface DashboardBreakevenItem {
+  membershipId: string;
+  displayName: string;
+  currentNetMinor: number;
+  monthlyDeltaMinor: number;
+  breakevenMonth: string | null;
+  monthsToBreakeven: number | null;
+}
+
+export interface DashboardBreakevenMember {
+  membershipId: string;
+  displayName: string;
+  valuesMinor: number[];
+}
+
+export interface DashboardBreakeven {
+  months: string[];
+  historyCount: number;
+  todayMonth: string;
+  firstBreakevenMonth: string | null;
+  items: DashboardBreakevenItem[];
+  members: DashboardBreakevenMember[];
+  horizonMonths: number;
+}
+
 export interface DashboardResult {
   currency: string;
   members: {
@@ -27,7 +53,191 @@ export interface DashboardResult {
   }[];
   byKind: { kind: string; amountMinor: number }[];
   trend: DashboardTrend;
+  breakeven: DashboardBreakeven;
   check: { sumNetMinor: number };
+}
+
+const BREAKEVEN_HORIZON_MONTHS = 120;
+
+function addMonthsMonth(month: string, offset: number): string {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const date = new Date(Date.UTC(year, monthNumber - 1 + offset, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+interface DeltaRow {
+  month: string;
+  id: string;
+  total: number;
+}
+
+function buildBreakeven(
+  db: AppDatabase,
+  familyId: string,
+  balances: Balances,
+  trend: DashboardTrend,
+  hasFilter: boolean,
+  today: string,
+  todayMonth: string
+): DashboardBreakeven {
+  const futureExpensePaid = db.all(
+    sql`SELECT substr(e.expense_date, 1, 7) AS month, e.payer_membership_id AS id,
+               SUM(e.amount_minor) AS total
+        FROM expenses e
+        WHERE e.family_id = ${familyId} AND e.expense_date > ${today}
+        GROUP BY substr(e.expense_date, 1, 7), e.payer_membership_id`
+  ) as unknown as DeltaRow[];
+  const futureExpenseShare = db.all(
+    sql`SELECT substr(e.expense_date, 1, 7) AS month, s.membership_id AS id,
+               SUM(s.share_minor) AS total
+        FROM expense_shares s JOIN expenses e ON e.id = s.expense_id
+        WHERE e.family_id = ${familyId} AND e.expense_date > ${today}
+        GROUP BY substr(e.expense_date, 1, 7), s.membership_id`
+  ) as unknown as DeltaRow[];
+  const futureIncomePaid = db.all(
+    sql`SELECT substr(o.occurrence_date, 1, 7) AS month, o.receiver_membership_id AS id,
+               SUM(o.amount_minor) AS total
+        FROM income_occurrences o
+        WHERE o.family_id = ${familyId} AND o.occurrence_date > ${today}
+        GROUP BY substr(o.occurrence_date, 1, 7), o.receiver_membership_id`
+  ) as unknown as DeltaRow[];
+  const futureIncomeShare = db.all(
+    sql`SELECT substr(o.occurrence_date, 1, 7) AS month, s.membership_id AS id,
+               SUM(s.share_minor) AS total
+        FROM income_shares s JOIN income_occurrences o ON o.id = s.occurrence_id
+        WHERE o.family_id = ${familyId} AND o.occurrence_date > ${today}
+        GROUP BY substr(o.occurrence_date, 1, 7), s.membership_id`
+  ) as unknown as DeltaRow[];
+
+  const hasScheduledFuture =
+    futureExpensePaid.length +
+      futureExpenseShare.length +
+      futureIncomePaid.length +
+      futureIncomeShare.length >
+    0;
+  const futureDelta = new Map<string, number>();
+  const addFuture = (rows: DeltaRow[], sign: number) => {
+    for (const row of rows) {
+      const key = `${row.month}|${row.id}`;
+      futureDelta.set(key, (futureDelta.get(key) ?? 0) + sign * Number(row.total));
+    }
+  };
+  addFuture(futureExpensePaid, 1);
+  addFuture(futureExpenseShare, -1);
+  addFuture(futureIncomePaid, -1);
+  addFuture(futureIncomeShare, 1);
+
+  let historyMonths: string[];
+  const historyByMember = new Map<string, number[]>();
+  if (!hasFilter && trend.months.length > 0) {
+    historyMonths = [...trend.months];
+    const lastMonth = historyMonths[historyMonths.length - 1];
+    if (lastMonth < todayMonth) {
+      let cursor = addMonthsMonth(lastMonth, 1);
+      let guard = 0;
+      while (cursor <= todayMonth && guard < 600) {
+        historyMonths.push(cursor);
+        cursor = addMonthsMonth(cursor, 1);
+        guard += 1;
+      }
+    }
+    for (const member of trend.members) {
+      const values = [...member.cumulativeNetMinor];
+      const fill = values.length > 0 ? values[values.length - 1] : 0;
+      while (values.length < historyMonths.length) values.push(fill);
+      historyByMember.set(member.membershipId, values.slice(0, historyMonths.length));
+    }
+  } else {
+    historyMonths = [todayMonth];
+    for (const member of balances.members) {
+      historyByMember.set(member.membershipId, [member.netMinor]);
+    }
+  }
+
+  const projectionMonths = Array.from({ length: BREAKEVEN_HORIZON_MONTHS }, (_, index) =>
+    addMonthsMonth(todayMonth, index + 1)
+  );
+  const months = [...historyMonths, ...projectionMonths];
+
+  const fallbackDelta = (membershipId: string): number => {
+    const member = trend.members.find((entry) => entry.membershipId === membershipId);
+    if (!member || trend.months.length === 0) return 0;
+    const count = Math.min(3, trend.months.length);
+    let sum = 0;
+    for (let index = trend.months.length - count; index < trend.months.length; index += 1) {
+      sum += member.paidMinor[index] - member.shareMinor[index];
+    }
+    return Math.round(sum / count);
+  };
+
+  const items: DashboardBreakevenItem[] = [];
+  const members: DashboardBreakevenMember[] = [];
+  for (const member of balances.members) {
+    const currentNet = member.netMinor;
+    const historical = historyByMember.get(member.membershipId) ?? [currentNet];
+    const fallback = fallbackDelta(member.membershipId);
+    let running = currentNet;
+    let breakevenMonth: string | null = currentNet === 0 ? todayMonth : null;
+    let monthsToBreakeven: number | null = currentNet === 0 ? 0 : null;
+    let representativeDelta = 0;
+    let foundDelta = false;
+    const projected: number[] = [];
+    for (let index = 0; index < projectionMonths.length; index += 1) {
+      const month = projectionMonths[index];
+      const delta = hasScheduledFuture
+        ? futureDelta.get(`${month}|${member.membershipId}`) ?? 0
+        : fallback;
+      if (!foundDelta && delta !== 0) {
+        representativeDelta = delta;
+        foundDelta = true;
+      }
+      const previous = running;
+      running += delta;
+      if (breakevenMonth === null && currentNet !== 0) {
+        const crossed =
+          currentNet > 0
+            ? previous > 0 && running <= 0
+            : previous < 0 && running >= 0;
+        if (crossed) {
+          breakevenMonth = month;
+          monthsToBreakeven = index + 1;
+        }
+      }
+      projected.push(running);
+    }
+    items.push({
+      membershipId: member.membershipId,
+      displayName: member.displayName,
+      currentNetMinor: currentNet,
+      monthlyDeltaMinor: foundDelta ? representativeDelta : fallback,
+      breakevenMonth,
+      monthsToBreakeven,
+    });
+    members.push({
+      membershipId: member.membershipId,
+      displayName: member.displayName,
+      valuesMinor: [...historical, ...projected],
+    });
+  }
+
+  const nonZero = items.filter((item) => item.currentNetMinor !== 0);
+  const firstBreakevenMonth =
+    nonZero.length === 0
+      ? todayMonth
+      : nonZero
+          .map((item) => item.breakevenMonth)
+          .filter((month): month is string => Boolean(month))
+          .sort()[0] ?? null;
+
+  return {
+    months,
+    historyCount: historyMonths.length,
+    todayMonth,
+    firstBreakevenMonth,
+    items,
+    members,
+    horizonMonths: BREAKEVEN_HORIZON_MONTHS,
+  };
 }
 
 function monthSequence(start: string, end: string): string[] {
@@ -54,11 +264,18 @@ export function getDashboard(
   currency: string,
   filter: BalanceFilter = {}
 ): DashboardResult {
+  const today = todayISO();
+  const todayMonth = today.slice(0, 7);
+  const actualTo = filter.to || today;
+  const hasFilter = Boolean(
+    filter.from || filter.to || (filter.kinds && filter.kinds.length > 0)
+  );
   const balances = getBalances(db, familyId, currency, filter);
+  const overallBalances = hasFilter ? getBalances(db, familyId, currency) : balances;
 
   const parts = [sql`e.family_id = ${familyId}`];
   if (filter.from) parts.push(sql`e.expense_date >= ${filter.from}`);
-  if (filter.to) parts.push(sql`e.expense_date <= ${filter.to}`);
+  parts.push(sql`e.expense_date <= ${actualTo}`);
   if (filter.kinds && filter.kinds.length > 0) {
     parts.push(sql`e.kind IN (${sql.join(filter.kinds.map((kind) => sql`${kind}`), sql`, `)})`);
   }
@@ -66,7 +283,7 @@ export function getDashboard(
 
   const incomeParts = [sql`o.family_id = ${familyId}`];
   if (filter.from) incomeParts.push(sql`o.occurrence_date >= ${filter.from}`);
-  if (filter.to) incomeParts.push(sql`o.occurrence_date <= ${filter.to}`);
+  incomeParts.push(sql`o.occurrence_date <= ${actualTo}`);
   const includeIncome =
     !filter.kinds || filter.kinds.length === 0 || filter.kinds.includes("income");
   const incomeWhere = includeIncome ? sql.join(incomeParts, sql` AND `) : null;
@@ -185,6 +402,21 @@ export function getDashboard(
     };
   });
 
+  const trend: DashboardTrend = {
+    months,
+    familySpendMinor,
+    members: trendMembers,
+  };
+  const breakeven = buildBreakeven(
+    db,
+    familyId,
+    overallBalances,
+    trend,
+    hasFilter,
+    today,
+    todayMonth
+  );
+
   return {
     currency,
     members: balances.members
@@ -197,11 +429,8 @@ export function getDashboard(
         netMinor: member.netMinor,
       })),
     byKind: byKind.map((row) => ({ kind: row.kind, amountMinor: Number(row.amountMinor) })),
-    trend: {
-      months,
-      familySpendMinor,
-      members: trendMembers,
-    },
+    trend,
+    breakeven,
     check: { sumNetMinor: balances.sumNetMinor },
   };
 }

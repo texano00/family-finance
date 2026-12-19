@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
+import { todayISO } from "@/lib/dates";
 
 export interface BalanceFilter {
   from?: string;
@@ -30,7 +31,8 @@ interface AggRow {
 function expenseConditions(familyId: string, filter: BalanceFilter) {
   const parts = [sql`e.family_id = ${familyId}`];
   if (filter.from) parts.push(sql`e.expense_date >= ${filter.from}`);
-  if (filter.to) parts.push(sql`e.expense_date <= ${filter.to}`);
+  // Balances reflect actual money moved as of today; future scheduled rows are excluded.
+  parts.push(sql`e.expense_date <= ${filter.to || todayISO()}`);
   if (filter.kinds && filter.kinds.length > 0) {
     parts.push(sql`e.kind IN (${sql.join(filter.kinds.map((kind) => sql`${kind}`), sql`, `)})`);
   }
@@ -41,7 +43,7 @@ function incomeConditions(familyId: string, filter: BalanceFilter) {
   if (filter.kinds && filter.kinds.length > 0 && !filter.kinds.includes("income")) return null;
   const parts = [sql`o.family_id = ${familyId}`];
   if (filter.from) parts.push(sql`o.occurrence_date >= ${filter.from}`);
-  if (filter.to) parts.push(sql`o.occurrence_date <= ${filter.to}`);
+  parts.push(sql`o.occurrence_date <= ${filter.to || todayISO()}`);
   return sql.join(parts, sql` AND `);
 }
 

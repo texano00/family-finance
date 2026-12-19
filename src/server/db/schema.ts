@@ -197,6 +197,7 @@ export const incomeSources = sqliteTable(
     familyId: text("family_id")
       .notNull()
       .references(() => families.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull().default("recurring"),
     description: text("description").notNull(),
     amountMinor: integer("amount_minor").notNull(),
     currency: text("currency").notNull(),

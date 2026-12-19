@@ -123,6 +123,7 @@ export default async function DashboardPage({
           <BalanceCharts
             members={data.members}
             trend={data.trend}
+            breakeven={data.breakeven}
             byKind={data.byKind}
             exponent={minorUnitExponent(membership.currency)}
             currency={membership.currency}

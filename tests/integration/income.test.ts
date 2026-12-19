@@ -21,8 +21,8 @@ function input(family: ReturnType<typeof seedFamily>, overrides: Record<string, 
     participants: family.members.map((member) => member.membershipId),
     split: { mode: "equal" },
     frequency: "monthly",
-    startDate: "2030-01-01",
-    endDate: "2030-03-01",
+    startDate: "2026-01-01",
+    endDate: "2026-03-01",
     ...overrides,
   };
 }
@@ -65,6 +65,8 @@ describe("recurring income", () => {
       testDb.db,
       context,
       input(family, {
+        startDate: "2030-01-01",
+        endDate: "2030-03-01",
         participants: [family.members[0].membershipId, family.members[1].membershipId],
       })
     );
@@ -73,6 +75,8 @@ describe("recurring income", () => {
       context,
       sourceId,
       input(family, {
+        startDate: "2030-01-01",
+        endDate: "2030-03-01",
         amountMinor: 40000,
         participants: [family.members[0].membershipId, family.members[1].membershipId],
       })
@@ -86,12 +90,36 @@ describe("recurring income", () => {
   it("cancels future occurrences and marks the source canceled", () => {
     const family = seedFamily(testDb.db, { members: ["Ada", "Bob", "Cara"] });
     const context = contextFor(family.familyId, family.currency, family.members[0]);
-    const { sourceId } = createIncome(testDb.db, context, input(family));
+    const { sourceId } = createIncome(
+      testDb.db,
+      context,
+      input(family, { startDate: "2030-01-01", endDate: "2030-03-01" })
+    );
     cancelIncome(testDb.db, family.familyId, sourceId);
     expect(listExpenses(testDb.db, family.familyId, { kind: "income" }).total).toBe(0);
     const source = listIncomes(testDb.db, family.familyId).find((row) => row.id === sourceId);
     expect(source?.occurrences).toBe(0);
     expect(source?.canceledAt).toBeTruthy();
+  });
+
+  it("supports one-time income as a single occurrence", () => {
+    const family = seedFamily(testDb.db, { members: ["Ada", "Bob"] });
+    const context = contextFor(family.familyId, family.currency, family.members[0]);
+    const result = createIncome(
+      testDb.db,
+      context,
+      input(family, { kind: "one_time", startDate: "2026-05-15", endDate: undefined })
+    );
+    expect(result.occurrences).toBe(1);
+    const listed = listExpenses(testDb.db, family.familyId, { kind: "income" });
+    expect(listed.total).toBe(1);
+    expect(listed.expenses[0].expenseDate).toBe("2026-05-15");
+    const source = listIncomes(testDb.db, family.familyId)[0];
+    expect(source.kind).toBe("one_time");
+    const balances = getBalances(testDb.db, family.familyId, family.currency);
+    expect(balances.sumNetMinor).toBe(0);
+    expect(balances.members.find((m) => m.displayName === "Ada")?.netMinor).toBe(-15000);
+    expect(balances.members.find((m) => m.displayName === "Bob")?.netMinor).toBe(15000);
   });
 
   it("rejects a receiver that is not an active family member", () => {

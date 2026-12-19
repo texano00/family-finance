@@ -10,14 +10,15 @@ import { generateOccurrences } from "./recurrence";
 import { computeShares, splitSchema, type ComputedShare, type SplitInput } from "./splits";
 
 export const incomeInputSchema = z.object({
+  kind: z.enum(["recurring", "one_time"]).default("recurring"),
   description: z.string().trim().min(1).max(200),
   amountMinor: z.number().int().positive(),
   receiverMembershipId: z.string().min(1),
   participants: z.array(z.string().min(1)).min(1),
   split: splitSchema.default({ mode: "equal" }),
-  frequency: z.enum(["weekly", "monthly", "yearly"]),
+  frequency: z.enum(["weekly", "monthly", "yearly"]).default("monthly"),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 export type IncomeInput = z.infer<typeof incomeInputSchema>;
@@ -41,6 +42,17 @@ function splitColumns(split: SplitInput) {
   return {
     splitMode: split.mode,
     splitValuesJson: split.mode === "equal" ? null : JSON.stringify(split.values ?? {}),
+  };
+}
+
+function resolveDates(input: IncomeInput): { dates: string[]; endDate: string } {
+  if (input.kind === "one_time") {
+    return { dates: [input.startDate], endDate: input.startDate };
+  }
+  if (!input.endDate) throw new HttpError(422, "END_BEFORE_START");
+  return {
+    dates: generateOccurrences(input.frequency, input.startDate, input.endDate),
+    endDate: input.endDate,
   };
 }
 
@@ -91,7 +103,7 @@ export function createIncome(
 ): { sourceId: string; occurrences: number } {
   const input = incomeInputSchema.parse(rawInput);
   validate(db, context, input);
-  const dates = generateOccurrences(input.frequency, input.startDate, input.endDate);
+  const { dates, endDate } = resolveDates(input);
   const shares = computeShares(input.amountMinor, input.participants, input.split);
   const sourceId = uuidv7();
   const now = new Date().toISOString();
@@ -102,6 +114,7 @@ export function createIncome(
       .values({
         id: sourceId,
         familyId: context.familyId,
+        kind: input.kind,
         description: input.description,
         amountMinor: input.amountMinor,
         currency: context.currency,
@@ -110,7 +123,7 @@ export function createIncome(
         splitValuesJson: split.splitValuesJson,
         frequency: input.frequency,
         startDate: input.startDate,
-        endDate: input.endDate,
+        endDate,
         createdByMembershipId: context.membershipId,
         createdAt: now,
         updatedAt: now,
@@ -151,21 +164,25 @@ export function updateIncome(
 
   validate(db, context, input);
   const today = todayISO();
-  if (input.endDate < today) throw new HttpError(409, "PAST_ONLY_CHANGE");
+  const { dates, endDate } = resolveDates(input);
+  if (input.kind === "recurring" && endDate < today) throw new HttpError(409, "PAST_ONLY_CHANGE");
 
-  const futureDates = generateOccurrences(input.frequency, input.startDate, input.endDate).filter(
-    (date) => date >= today
-  );
+  const futureDates = input.kind === "one_time" ? dates : dates.filter((date) => date >= today);
   const shares = computeShares(input.amountMinor, input.participants, input.split);
   const split = splitColumns(input.split);
   const now = new Date().toISOString();
 
   db.transaction((tx) => {
-    tx.delete(incomeOccurrences)
-      .where(and(eq(incomeOccurrences.sourceId, sourceId), gte(incomeOccurrences.occurrenceDate, today)))
-      .run();
+    if (input.kind === "one_time") {
+      tx.delete(incomeOccurrences).where(eq(incomeOccurrences.sourceId, sourceId)).run();
+    } else {
+      tx.delete(incomeOccurrences)
+        .where(and(eq(incomeOccurrences.sourceId, sourceId), gte(incomeOccurrences.occurrenceDate, today)))
+        .run();
+    }
     tx.update(incomeSources)
       .set({
+        kind: input.kind,
         description: input.description,
         amountMinor: input.amountMinor,
         receiverMembershipId: input.receiverMembershipId,
@@ -173,7 +190,7 @@ export function updateIncome(
         splitValuesJson: split.splitValuesJson,
         frequency: input.frequency,
         startDate: input.startDate,
-        endDate: input.endDate,
+        endDate,
         updatedAt: now,
       })
       .where(eq(incomeSources.id, sourceId))

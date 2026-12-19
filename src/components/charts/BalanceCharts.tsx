@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
 import {
   Area,
   AreaChart,
@@ -45,6 +46,31 @@ export interface ChartKind {
   amountMinor: number;
 }
 
+export interface ChartBreakevenItem {
+  membershipId: string;
+  displayName: string;
+  currentNetMinor: number;
+  monthlyDeltaMinor: number;
+  breakevenMonth: string | null;
+  monthsToBreakeven: number | null;
+}
+
+export interface ChartBreakevenMember {
+  membershipId: string;
+  displayName: string;
+  valuesMinor: number[];
+}
+
+export interface ChartBreakeven {
+  months: string[];
+  historyCount: number;
+  todayMonth: string;
+  firstBreakevenMonth: string | null;
+  items: ChartBreakevenItem[];
+  members: ChartBreakevenMember[];
+  horizonMonths: number;
+}
+
 const PALETTE = [
   "#4f46e5",
   "#0ea5e9",
@@ -59,18 +85,21 @@ const PALETTE = [
 export function BalanceCharts({
   members,
   trend,
+  breakeven,
   byKind,
   exponent,
   currency,
 }: {
   members: ChartMember[];
   trend: ChartTrend;
+  breakeven: ChartBreakeven;
   byKind: ChartKind[];
   exponent: number;
   currency: string;
 }) {
   const t = useTranslations();
   const locale = useLocale();
+  const [hiddenMembers, setHiddenMembers] = useState<Record<string, boolean>>({});
   const divisor = 10 ** exponent;
   const format = (minor: number) =>
     new Intl.NumberFormat(locale, { style: "currency", currency }).format(minor / divisor);
@@ -84,12 +113,76 @@ export function BalanceCharts({
           ? t("dashboard.incomeShort")
           : t("dashboard.mortgageShort");
 
-  const paidOwed = members.map((member) => ({
+  const toggleMember = (membershipId: string) => {
+    setHiddenMembers((previous) => ({
+      ...previous,
+      [membershipId]: !previous[membershipId],
+    }));
+  };
+  const showAllMembers = () => setHiddenMembers({});
+  const isHidden = (membershipId: string) => Boolean(hiddenMembers[membershipId]);
+  const anyHidden = Object.values(hiddenMembers).some(Boolean);
+  const colorFor = (membershipId: string) => {
+    const index = trend.members.findIndex((member) => member.membershipId === membershipId);
+    return PALETTE[(index >= 0 ? index : 0) % PALETTE.length];
+  };
+  const monthLabel = (month: string) => {
+    const date = new Date(`${month}-01T00:00:00Z`);
+    if (Number.isNaN(date.getTime())) return month;
+    return new Intl.DateTimeFormat(locale, { month: "short", year: "numeric", timeZone: "UTC" }).format(
+      date
+    );
+  };
+  const renderMemberLegend = (
+    list: { membershipId: string; displayName: string }[]
+  ) => (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      {list.map((member) => {
+        const hidden = isHidden(member.membershipId);
+        return (
+          <button
+            key={member.membershipId}
+            type="button"
+            title={t("dashboard.legendToggle")}
+            aria-pressed={!hidden}
+            onClick={() => toggleMember(member.membershipId)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+              hidden
+                ? "border-slate-200 bg-white text-slate-400 line-through"
+                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <span
+              className="h-2.5 w-2.5 rounded-full"
+              style={{ backgroundColor: hidden ? "#cbd5e1" : colorFor(member.membershipId) }}
+            />
+            {member.displayName}
+          </button>
+        );
+      })}
+      {anyHidden ? (
+        <button
+          type="button"
+          onClick={showAllMembers}
+          className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+        >
+          {t("dashboard.showAll")}
+        </button>
+      ) : null}
+    </div>
+  );
+
+  const visibleMembers = members.filter((member) => !isHidden(member.membershipId));
+  const visibleTrendMembers = trend.members.filter((member) => !isHidden(member.membershipId));
+  const visibleBreakevenMembers = breakeven.members.filter(
+    (member) => !isHidden(member.membershipId)
+  );
+  const paidOwed = visibleMembers.map((member) => ({
     name: member.displayName,
     paid: member.paidMinor / divisor,
     owed: member.owedMinor / divisor,
   }));
-  const net = members.map((member) => ({
+  const net = visibleMembers.map((member) => ({
     name: member.displayName,
     net: member.netMinor / divisor,
   }));
@@ -108,6 +201,13 @@ export function BalanceCharts({
     const point: Record<string, string | number> = { month };
     for (const member of trend.members) {
       point[member.membershipId] = member.cumulativeNetMinor[index] / divisor;
+    }
+    return point;
+  });
+  const breakevenData = breakeven.months.map((month, index) => {
+    const point: Record<string, string | number> = { month };
+    for (const member of breakeven.members) {
+      point[member.membershipId] = member.valuesMinor[index] / divisor;
     }
     return point;
   });
@@ -151,64 +251,159 @@ export function BalanceCharts({
       ) : null}
 
       {trend.months.length > 0 && trend.members.length > 0 ? (
-        <div className="grid gap-8 lg:grid-cols-2">
-          <section>
-            <h3 className="mb-3 text-sm font-semibold text-slate-800">
-              {t("dashboard.memberTrend")}
-            </h3>
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={memberTrendData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} />
-                  <Tooltip formatter={tooltipFormatter} />
-                  <Legend />
-                  {trend.members.map((member, index) => (
-                    <Line
-                      key={member.membershipId}
-                      type="monotone"
-                      dataKey={member.membershipId}
-                      name={member.displayName}
-                      stroke={PALETTE[index % PALETTE.length]}
-                      strokeWidth={2}
-                      dot={false}
-                    />
-                  ))}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
+        <section>
+          <h3 className="mb-1 text-sm font-semibold text-slate-800">
+            {t("dashboard.memberTrend")}
+          </h3>
+          <p className="mb-3 text-xs text-slate-500">{t("dashboard.legendHint")}</p>
+          {renderMemberLegend(trend.members)}
+          <div className="h-80 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={memberTrendData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="month" tick={{ fontSize: 12 }} minTickGap={28} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip formatter={tooltipFormatter} />
+                {visibleTrendMembers.map((member) => (
+                  <Line
+                    key={member.membershipId}
+                    type="monotone"
+                    dataKey={member.membershipId}
+                    name={member.displayName}
+                    stroke={colorFor(member.membershipId)}
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 4 }}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      ) : null}
 
-          <section>
-            <h3 className="mb-3 text-sm font-semibold text-slate-800">
-              {t("dashboard.balanceEvolution")}
-            </h3>
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={balanceTrendData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} />
-                  <Tooltip formatter={tooltipFormatter} />
-                  <Legend />
-                  <ReferenceLine y={0} stroke="#94a3b8" />
-                  {trend.members.map((member, index) => (
-                    <Line
-                      key={member.membershipId}
-                      type="monotone"
-                      dataKey={member.membershipId}
-                      name={member.displayName}
-                      stroke={PALETTE[index % PALETTE.length]}
-                      strokeWidth={2}
-                      dot={false}
-                    />
-                  ))}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-        </div>
+      {trend.months.length > 0 && trend.members.length > 0 ? (
+        <section>
+          <h3 className="mb-1 text-sm font-semibold text-slate-800">
+            {t("dashboard.balanceEvolution")}
+          </h3>
+          <p className="mb-3 text-xs text-slate-500">{t("dashboard.legendHint")}</p>
+          {renderMemberLegend(trend.members)}
+          <div className="h-80 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={balanceTrendData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="month" tick={{ fontSize: 12 }} minTickGap={28} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip formatter={tooltipFormatter} />
+                <ReferenceLine y={0} stroke="#94a3b8" />
+                {visibleTrendMembers.map((member) => (
+                  <Line
+                    key={member.membershipId}
+                    type="monotone"
+                    dataKey={member.membershipId}
+                    name={member.displayName}
+                    stroke={colorFor(member.membershipId)}
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 4 }}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      ) : null}
+
+      {breakeven.months.length > 0 ? (
+        <section>
+          <h3 className="mb-1 text-sm font-semibold text-slate-800">
+            {t("dashboard.breakevenTitle")}
+          </h3>
+          <p className="mb-3 text-xs text-slate-500">{t("dashboard.breakevenHint")}</p>
+          {renderMemberLegend(breakeven.members)}
+          <div className="mb-4 flex flex-wrap gap-2">
+            {breakeven.items
+              .filter((item) => item.currentNetMinor !== 0)
+              .map((item) => (
+                <div
+                  key={item.membershipId}
+                  className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs"
+                >
+                  <span className="font-semibold text-slate-800">{item.displayName}</span>{" "}
+                  <span className="text-slate-600">
+                    {item.breakevenMonth ? (
+                      item.monthsToBreakeven === 0 ? (
+                        t("dashboard.breakevenNow")
+                      ) : (
+                        t("dashboard.breakevenIn", {
+                          month: monthLabel(item.breakevenMonth),
+                          months: item.monthsToBreakeven ?? 0,
+                        })
+                      )
+                    ) : (
+                      t("dashboard.breakevenNotReached", { months: breakeven.horizonMonths })
+                    )}
+                  </span>
+                </div>
+              ))}
+          </div>
+          <div className="h-80 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={breakevenData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis
+                  dataKey="month"
+                  tick={{ fontSize: 12 }}
+                  minTickGap={36}
+                  tickFormatter={monthLabel}
+                />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip
+                  formatter={tooltipFormatter}
+                  labelFormatter={(label) => monthLabel(String(label ?? ""))}
+                />
+                <ReferenceLine y={0} stroke="#94a3b8" />
+                <ReferenceLine
+                  x={breakeven.todayMonth}
+                  stroke="#64748b"
+                  strokeDasharray="4 4"
+                  label={{
+                    value: t("dashboard.breakevenToday"),
+                    position: "insideTopRight",
+                    fontSize: 11,
+                    fill: "#475569",
+                  }}
+                />
+                {breakeven.firstBreakevenMonth ? (
+                  <ReferenceLine
+                    x={breakeven.firstBreakevenMonth}
+                    stroke="#10b981"
+                    strokeDasharray="4 4"
+                    label={{
+                      value: t("dashboard.breakevenPoint"),
+                      position: "insideTopLeft",
+                      fontSize: 11,
+                      fill: "#047857",
+                    }}
+                  />
+                ) : null}
+                {visibleBreakevenMembers.map((member) => (
+                  <Line
+                    key={member.membershipId}
+                    type="monotone"
+                    dataKey={member.membershipId}
+                    name={member.displayName}
+                    stroke={colorFor(member.membershipId)}
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 4 }}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
       ) : null}
 
       <div className="grid gap-8 lg:grid-cols-2">

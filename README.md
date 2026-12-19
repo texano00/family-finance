@@ -59,7 +59,7 @@ npm run seed:demo           # 5 members and 5,000 expenses into an empty databas
   only.
 - **Recurring**: occurrences are materialized as expense rows for the whole start/end window. Edits
   regenerate only future occurrences; the past is never rewritten.
-- **Recurring income**: a member can record recurring income received on behalf of the family
+- **Income**: a member can record recurring or one-time income received on behalf of the family
   (for example a state bonus). Occurrences credit the beneficiaries and reduce the receiver's net
   position, keeping family balances at zero, and appear in the unified ledger and dashboard.
 - **Eni Plenitude integration**: configure credentials, sync frequency, payer and participants in
@@ -68,9 +68,11 @@ npm run seed:demo           # 5 members and 5,000 expenses into an empty databas
 - **Mortgage**: enter principal, TAEG, term, plan, and how much of the interest counts toward the
   family balance (0%, 100%, or any intermediate percentage). Principal is always shared among the
   participants; the payer's actual outlay is tracked separately so family balances always sum to
-  zero. Existing mortgages can be edited (future installments are recalculated while elapsed ones
-  stay frozen) or deleted. If the generated schedule does not match the bank, record the commitment
-  as a recurring expense instead.
+  zero. Balances count actual entries as of today, so only installments already due contribute to
+  the creditor/debtor state; the home dashboard projects with future scheduled installments when
+  the family will reach breakeven. Existing mortgages can be edited (future installments are
+  recalculated while elapsed ones stay frozen) or deleted. If the generated schedule does not match
+  the bank, record the commitment as a recurring expense instead.
 - **Balances**: derived on read; a non-zero sum raises an error instead of showing wrong numbers.
 - **Exports**: `/api/export/transactions` (CSV) and `/api/export/database` (SQLite copy).
 - **Health**: `GET /api/health` returns `200` when the database is readable.

@@ -59,14 +59,18 @@ export default async function IncomePage({
                     <td className="py-3 pr-3 font-medium text-slate-800">{source.description}</td>
                     <td className="py-3 pr-3">{memberName.get(source.receiverMembershipId) ?? "—"}</td>
                     <td className="py-3 pr-3">
-                      {source.frequency === "weekly"
-                        ? t("recurring.weekly")
-                        : source.frequency === "monthly"
-                          ? t("recurring.monthly")
-                          : t("recurring.yearly")}
+                      {source.kind === "one_time"
+                        ? t("income.oneTime")
+                        : source.frequency === "weekly"
+                          ? t("recurring.weekly")
+                          : source.frequency === "monthly"
+                            ? t("recurring.monthly")
+                            : t("recurring.yearly")}
                     </td>
                     <td className="py-3 pr-3 text-xs text-slate-600">
-                      {source.startDate} → {source.endDate}
+                      {source.kind === "one_time"
+                        ? source.startDate
+                        : `${source.startDate} → ${source.endDate}`}
                     </td>
                     <td className="py-3 pr-3 text-right tabular-nums">
                       {formatMoney(source.amountMinor, source.currency, locale)}
@@ -104,11 +108,14 @@ export default async function IncomePage({
             <Field label={t("expenseForm.amount", { currency: membership.currency })}>
               <Input name="amount" required inputMode="decimal" placeholder="200.00" />
             </Field>
-            <Field label={t("income.start")}>
-              <Input type="date" name="startDate" required defaultValue={todayISO()} />
+            <Field label={t("income.kind")} hint={t("income.kindHint")}>
+              <Select name="kind" defaultValue="recurring">
+                <option value="recurring">{t("income.recurring")}</option>
+                <option value="one_time">{t("income.oneTime")}</option>
+              </Select>
             </Field>
-            <Field label={t("income.end")} hint={t("recurring.endHint")}>
-              <Input type="date" name="endDate" required />
+            <Field label={t("income.start")} hint={t("income.startHint")}>
+              <Input type="date" name="startDate" required defaultValue={todayISO()} />
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -121,12 +128,15 @@ export default async function IncomePage({
                 ))}
               </Select>
             </Field>
-            <Field label={t("income.frequency")}>
+            <Field label={t("income.frequency")} hint={t("income.frequencyHint")}>
               <Select name="frequency" defaultValue="monthly">
                 <option value="weekly">{t("recurring.weekly")}</option>
                 <option value="monthly">{t("recurring.monthly")}</option>
                 <option value="yearly">{t("recurring.yearly")}</option>
               </Select>
+            </Field>
+            <Field label={t("income.end")} hint={t("income.endHint")}>
+              <Input type="date" name="endDate" />
             </Field>
           </div>
           <fieldset className="space-y-2">
