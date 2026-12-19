@@ -37,9 +37,19 @@ function expenseConditions(familyId: string, filter: BalanceFilter) {
   return sql.join(parts, sql` AND `);
 }
 
+function incomeConditions(familyId: string, filter: BalanceFilter) {
+  if (filter.kinds && filter.kinds.length > 0 && !filter.kinds.includes("income")) return null;
+  const parts = [sql`o.family_id = ${familyId}`];
+  if (filter.from) parts.push(sql`o.occurrence_date >= ${filter.from}`);
+  if (filter.to) parts.push(sql`o.occurrence_date <= ${filter.to}`);
+  return sql.join(parts, sql` AND `);
+}
+
 /**
- * Balances are derived, never stored. The zero-sum check enforces INV-2 and throws instead of
- * returning inconsistent figures.
+ * Balances are derived, never stored. Income received by a member lowers what they paid into the
+ * family (paid -= received) and income shares lower what beneficiaries owe (owed -= share), so the
+ * zero-sum invariant is preserved. The check enforces INV-2 and throws instead of returning
+ * inconsistent figures.
  */
 export function getBalances(
   db: AppDatabase,
@@ -48,6 +58,7 @@ export function getBalances(
   filter: BalanceFilter = {}
 ): Balances {
   const where = expenseConditions(familyId, filter);
+  const incomeWhere = incomeConditions(familyId, filter);
 
   const paidRows = db.all(
     sql`SELECT e.payer_membership_id AS id, SUM(e.amount_minor) AS total
@@ -60,6 +71,21 @@ export function getBalances(
         WHERE ${where} GROUP BY s.membership_id`
   ) as unknown as AggRow[];
 
+  const incomePaidRows = incomeWhere
+    ? (db.all(
+        sql`SELECT o.receiver_membership_id AS id, SUM(o.amount_minor) AS total
+            FROM income_occurrences o WHERE ${incomeWhere} GROUP BY o.receiver_membership_id`
+      ) as unknown as AggRow[])
+    : [];
+
+  const incomeOwedRows = incomeWhere
+    ? (db.all(
+        sql`SELECT s.membership_id AS id, SUM(s.share_minor) AS total
+            FROM income_shares s JOIN income_occurrences o ON o.id = s.occurrence_id
+            WHERE ${incomeWhere} GROUP BY s.membership_id`
+      ) as unknown as AggRow[])
+    : [];
+
   const memberRows = db.all(
     sql`SELECT m.id AS id, u.display_name AS displayName, m.status AS status
         FROM memberships m JOIN users u ON u.id = m.user_id
@@ -67,7 +93,13 @@ export function getBalances(
   ) as unknown as { id: string; displayName: string; status: string }[];
 
   const paid = new Map(paidRows.map((row) => [row.id, Number(row.total)]));
+  for (const row of incomePaidRows) {
+    paid.set(row.id, (paid.get(row.id) ?? 0) - Number(row.total));
+  }
   const owed = new Map(owedRows.map((row) => [row.id, Number(row.total)]));
+  for (const row of incomeOwedRows) {
+    owed.set(row.id, (owed.get(row.id) ?? 0) - Number(row.total));
+  }
 
   const seen = new Set(memberRows.map((row) => row.id));
   const members: MemberBalance[] = memberRows.map((row) => {

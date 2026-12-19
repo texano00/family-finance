@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BalanceCharts } from "@/components/charts/BalanceCharts";
 
-const KINDS = ["one_time", "recurring", "mortgage_installment"];
+const KINDS = ["one_time", "recurring", "mortgage_installment", "income"];
 
 export default async function DashboardPage({
   searchParams,
@@ -74,6 +74,7 @@ export default async function DashboardPage({
               <option value="one_time">{t("dashboard.oneTime")}</option>
               <option value="recurring">{t("dashboard.recurringShort")}</option>
               <option value="mortgage_installment">{t("dashboard.mortgageShort")}</option>
+              <option value="income">{t("dashboard.incomeShort")}</option>
               <option value={KINDS.join(",")}>{t("dashboard.all")}</option>
             </select>
           </label>

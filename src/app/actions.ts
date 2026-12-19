@@ -12,6 +12,8 @@ import { createFamily } from "@/server/services/families";
 import { acceptInvitation, createInvitation, revokeInvitation } from "@/server/services/invitations";
 import { changeRole, removeMember } from "@/server/services/members";
 import { createExpense, deleteExpense, updateExpense } from "@/server/services/expenses";
+import { saveEniplenitudeConfig, syncEniplenitude } from "@/server/services/eniplenitude";
+import { cancelIncome, createIncome } from "@/server/services/income";
 import { cancelRecurring, createRecurring } from "@/server/services/recurring";
 import {
   cancelMortgage,
@@ -251,6 +253,51 @@ export async function createRecurringAction(form: FormData): Promise<void> {
   redirect("/recurring");
 }
 
+export async function createIncomeAction(form: FormData): Promise<void> {
+  const context = await familyContext("/income");
+  const participants = form.getAll("participants").map(String);
+  const currency = context.membership!.currency;
+  try {
+    createIncome(
+      getDb(),
+      {
+        familyId: context.membership!.familyId,
+        currency,
+        membershipId: context.membership!.membershipId,
+      },
+      {
+        description: text(form, "description"),
+        amountMinor: parseMoney(text(form, "amount"), currency),
+        receiverMembershipId: text(form, "receiverMembershipId"),
+        participants,
+        split: collectSplit(form, participants, currency),
+        frequency: text(form, "frequency"),
+        startDate: text(form, "startDate"),
+        endDate: text(form, "endDate"),
+      }
+    );
+  } catch (error) {
+    withError("/income", error);
+  }
+  revalidatePath("/income");
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  redirect("/income");
+}
+
+export async function cancelIncomeAction(form: FormData): Promise<void> {
+  const context = await familyContext("/income");
+  try {
+    cancelIncome(getDb(), context.membership!.familyId, text(form, "sourceId"));
+  } catch (error) {
+    withError("/income", error);
+  }
+  revalidatePath("/income");
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  redirect("/income");
+}
+
 export async function cancelRecurringAction(form: FormData): Promise<void> {
   const context = await familyContext("/recurring");
   try {
@@ -393,4 +440,44 @@ export async function deleteExpenseAction(form: FormData): Promise<void> {
   revalidatePath("/expenses");
   revalidatePath("/dashboard");
   redirect("/expenses");
+}
+
+export async function saveEniplenitudeConfigAction(form: FormData): Promise<void> {
+  const context = await familyContext("/settings");
+  const password = String(form.get("password") ?? "");
+  try {
+    saveEniplenitudeConfig(
+      getDb(),
+      {
+        familyId: context.membership!.familyId,
+        membershipId: context.membership!.membershipId,
+      },
+      {
+        username: text(form, "username"),
+        ...(password.length > 0 ? { password } : {}),
+        enabled: form.get("enabled") === "on",
+        frequency: text(form, "frequency") || "daily",
+        payerMembershipId: text(form, "payerMembershipId"),
+        participants: form.getAll("participants").map(String),
+      }
+    );
+  } catch (error) {
+    withError("/settings", error);
+  }
+  revalidatePath("/settings");
+  redirect("/settings?integration=saved");
+}
+
+export async function syncEniplenitudeNowAction(_form: FormData): Promise<void> {
+  const context = await familyContext("/settings");
+  let result: Awaited<ReturnType<typeof syncEniplenitude>>;
+  try {
+    result = await syncEniplenitude(getDb(), context.membership!.familyId);
+  } catch (error) {
+    withError("/settings", error);
+  }
+  revalidatePath("/settings");
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  redirect(`/settings?synced=1&imported=${result.imported}&skipped=${result.skipped}`);
 }

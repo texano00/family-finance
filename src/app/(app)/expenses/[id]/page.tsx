@@ -31,11 +31,13 @@ export default async function EditExpensePage({
     notFound();
   }
 
-  if (expense.kind !== "one_time") {
+  if (expense.kind !== "one_time" || expense.source !== "manual") {
     const destination =
       expense.kind === "mortgage_installment" && expense.mortgageId
         ? `/mortgage/${expense.mortgageId}`
-        : "/recurring";
+        : expense.kind === "income"
+          ? "/income"
+          : "/recurring";
     return (
       <div className="mx-auto max-w-2xl space-y-6">
         <Link className="text-sm font-medium text-slate-600 hover:text-slate-900" href="/expenses">
@@ -43,9 +45,22 @@ export default async function EditExpensePage({
         </Link>
         <Card title={t("expenseEdit.notEditableTitle")}>
           <p className="mb-4 text-sm text-slate-600">{t("expenseEdit.notEditableBody")}</p>
-          <Button href={destination} variant="secondary">
-            {t("expenseEdit.openSource")}
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            {expense.source === "enipenitude" ? (
+              <a
+                className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500"
+                href={`/api/expenses/${expense.id}/invoice`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t("expenses.viewPdf")}
+              </a>
+            ) : (
+              <Button href={destination} variant="secondary">
+                {t("expenseEdit.openSource")}
+              </Button>
+            )}
+          </div>
         </Card>
       </div>
     );

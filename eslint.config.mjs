@@ -7,6 +7,7 @@ export default tseslint.config(
       ".next/**",
       "node_modules/**",
       "coverage/**",
+      ".venv*/**",
       "src/server/db/migrations/**",
       "next-env.d.ts",
     ],

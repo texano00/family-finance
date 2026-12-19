@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, blob, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const id = () => text("id").primaryKey();
 
@@ -140,6 +140,7 @@ export const expenses = sqliteTable(
       .notNull()
       .references(() => families.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
+    source: text("source").notNull().default("manual"),
     description: text("description").notNull(),
     amountMinor: integer("amount_minor").notNull(),
     currency: text("currency").notNull(),
@@ -186,5 +187,131 @@ export const expenseShares = sqliteTable(
   (table) => [
     uniqueIndex("expense_shares_expense_member_unique").on(table.expenseId, table.membershipId),
     index("expense_shares_member_idx").on(table.membershipId),
+  ]
+);
+
+export const incomeSources = sqliteTable(
+  "income_sources",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    description: text("description").notNull(),
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull(),
+    receiverMembershipId: text("receiver_membership_id")
+      .notNull()
+      .references(() => memberships.id),
+    splitMode: text("split_mode").notNull().default("equal"),
+    splitValuesJson: text("split_values_json"),
+    frequency: text("frequency").notNull(),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date").notNull(),
+    createdByMembershipId: text("created_by_membership_id")
+      .notNull()
+      .references(() => memberships.id),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+    canceledAt: text("canceled_at"),
+  },
+  (table) => [index("income_sources_family_idx").on(table.familyId)]
+);
+
+export const incomeOccurrences = sqliteTable(
+  "income_occurrences",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    sourceId: text("source_id")
+      .notNull()
+      .references(() => incomeSources.id, { onDelete: "cascade" }),
+    description: text("description").notNull(),
+    occurrenceDate: text("occurrence_date").notNull(),
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull(),
+    receiverMembershipId: text("receiver_membership_id")
+      .notNull()
+      .references(() => memberships.id),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("income_occurrences_source_date_unique").on(
+      table.sourceId,
+      table.occurrenceDate
+    ),
+    index("income_occurrences_family_date_idx").on(table.familyId, table.occurrenceDate),
+  ]
+);
+
+export const incomeShares = sqliteTable(
+  "income_shares",
+  {
+    id: id(),
+    occurrenceId: text("occurrence_id")
+      .notNull()
+      .references(() => incomeOccurrences.id, { onDelete: "cascade" }),
+    membershipId: text("membership_id")
+      .notNull()
+      .references(() => memberships.id),
+    shareMinor: integer("share_minor").notNull(),
+  },
+  (table) => [
+    uniqueIndex("income_shares_occurrence_member_unique").on(
+      table.occurrenceId,
+      table.membershipId
+    ),
+    index("income_shares_member_idx").on(table.membershipId),
+  ]
+);
+
+export const eniplenitudeConfigs = sqliteTable("eniplenitude_configs", {
+  id: id(),
+  familyId: text("family_id")
+    .notNull()
+    .references(() => families.id, { onDelete: "cascade" }),
+  username: text("username").notNull(),
+  passwordEncrypted: text("password_encrypted").notNull(),
+  enabled: integer("enabled").notNull().default(0),
+  frequency: text("frequency").notNull().default("daily"),
+  payerMembershipId: text("payer_membership_id")
+    .notNull()
+    .references(() => memberships.id),
+  participantIdsJson: text("participant_ids_json").notNull(),
+  lastRunAt: text("last_run_at"),
+  lastStatus: text("last_status"),
+  lastError: text("last_error"),
+  lastImportedCount: integer("last_imported_count"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  updatedByMembershipId: text("updated_by_membership_id").references(() => memberships.id),
+});
+
+export const eniplenitudeBills = sqliteTable(
+  "eniplenitude_bills",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    billNumber: text("bill_number").notNull(),
+    invoiceId: text("invoice_id"),
+    issueDate: text("issue_date"),
+    dueDate: text("due_date"),
+    billingPeriod: text("billing_period"),
+    description: text("description").notNull(),
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull(),
+    expenseId: text("expense_id").references(() => expenses.id, { onDelete: "set null" }),
+    pdfFilename: text("pdf_filename"),
+    pdfBytes: blob("pdf_bytes", { mode: "buffer" }),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("eniplenitude_bills_family_bill_unique").on(table.familyId, table.billNumber),
+    index("eniplenitude_bills_expense_idx").on(table.expenseId),
   ]
 );

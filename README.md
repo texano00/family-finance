@@ -59,6 +59,12 @@ npm run seed:demo           # 5 members and 5,000 expenses into an empty databas
   only.
 - **Recurring**: occurrences are materialized as expense rows for the whole start/end window. Edits
   regenerate only future occurrences; the past is never rewritten.
+- **Recurring income**: a member can record recurring income received on behalf of the family
+  (for example a state bonus). Occurrences credit the beneficiaries and reduce the receiver's net
+  position, keeping family balances at zero, and appear in the unified ledger and dashboard.
+- **Eni Plenitude integration**: configure credentials, sync frequency, payer and participants in
+  Settings. A background job imports new bills automatically as expenses with a reference-month
+  description and a stored invoice PDF reachable via "View PDF".
 - **Mortgage**: enter principal, TAEG, term, plan, and how much of the interest counts toward the
   family balance (0%, 100%, or any intermediate percentage). Principal is always shared among the
   participants; the payer's actual outlay is tracked separately so family balances always sum to

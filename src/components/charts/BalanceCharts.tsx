@@ -11,8 +11,6 @@ import {
   Legend,
   Line,
   LineChart,
-  Pie,
-  PieChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -82,7 +80,9 @@ export function BalanceCharts({
       ? t("dashboard.oneTime")
       : kind === "recurring"
         ? t("dashboard.recurringShort")
-        : t("dashboard.mortgageShort");
+        : kind === "income"
+          ? t("dashboard.incomeShort")
+          : t("dashboard.mortgageShort");
 
   const paidOwed = members.map((member) => ({
     name: member.displayName,
@@ -111,10 +111,9 @@ export function BalanceCharts({
     }
     return point;
   });
-  const kindData = byKind.map((row, index) => ({
+  const kindData = byKind.map((row) => ({
     name: kindLabel(row.kind),
-    value: row.amountMinor / divisor,
-    fill: PALETTE[index % PALETTE.length],
+    amount: row.amountMinor / divisor,
   }));
 
   return (
@@ -258,22 +257,18 @@ export function BalanceCharts({
           <h3 className="mb-3 text-sm font-semibold text-slate-800">{t("dashboard.byKindTitle")}</h3>
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={kindData}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius={60}
-                  outerRadius={100}
-                  paddingAngle={3}
-                >
-                  {kindData.map((entry) => (
-                    <Cell key={entry.name} fill={entry.fill} />
-                  ))}
-                </Pie>
+              <BarChart data={kindData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} />
                 <Tooltip formatter={tooltipFormatter} />
-                <Legend />
-              </PieChart>
+                <ReferenceLine y={0} stroke="#94a3b8" />
+                <Bar dataKey="amount" name={t("dashboard.byKindTitle")} radius={[6, 6, 0, 0]}>
+                  {kindData.map((entry) => (
+                    <Cell key={entry.name} fill={entry.amount >= 0 ? "#4f46e5" : "#10b981"} />
+                  ))}
+                </Bar>
+              </BarChart>
             </ResponsiveContainer>
           </div>
         </section>

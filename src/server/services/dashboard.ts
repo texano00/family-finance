@@ -64,10 +64,27 @@ export function getDashboard(
   }
   const where = sql.join(parts, sql` AND `);
 
-  const byKind = db.all(
-    sql`SELECT e.kind AS kind, SUM(e.amount_minor) AS amountMinor
-        FROM expenses e WHERE ${where} GROUP BY e.kind ORDER BY e.kind`
-  ) as unknown as { kind: string; amountMinor: number }[];
+  const incomeParts = [sql`o.family_id = ${familyId}`];
+  if (filter.from) incomeParts.push(sql`o.occurrence_date >= ${filter.from}`);
+  if (filter.to) incomeParts.push(sql`o.occurrence_date <= ${filter.to}`);
+  const includeIncome =
+    !filter.kinds || filter.kinds.length === 0 || filter.kinds.includes("income");
+  const incomeWhere = includeIncome ? sql.join(incomeParts, sql` AND `) : null;
+
+  const byKind = incomeWhere
+    ? (db.all(
+        sql`SELECT kind, SUM(amountMinor) AS amountMinor FROM (
+              SELECT e.kind AS kind, e.amount_minor AS amountMinor
+              FROM expenses e WHERE ${where}
+              UNION ALL
+              SELECT 'income' AS kind, -o.amount_minor AS amountMinor
+              FROM income_occurrences o WHERE ${incomeWhere}
+            ) GROUP BY kind ORDER BY kind`
+      ) as unknown as { kind: string; amountMinor: number }[])
+    : (db.all(
+        sql`SELECT e.kind AS kind, SUM(e.amount_minor) AS amountMinor
+            FROM expenses e WHERE ${where} GROUP BY e.kind ORDER BY e.kind`
+      ) as unknown as { kind: string; amountMinor: number }[]);
 
   const monthlyPaid = db.all(
     sql`SELECT substr(e.expense_date, 1, 7) AS month, e.payer_membership_id AS id,
@@ -84,11 +101,38 @@ export function getDashboard(
         GROUP BY substr(e.expense_date, 1, 7), s.membership_id`
   ) as unknown as { month: string; id: string; total: number }[];
 
-  const boundsRow = db.all(
-    sql`SELECT MIN(substr(e.expense_date, 1, 7)) AS minMonth,
-               MAX(substr(e.expense_date, 1, 7)) AS maxMonth
-        FROM expenses e WHERE ${where}`
-  )[0] as unknown as { minMonth: string | null; maxMonth: string | null } | undefined;
+  const monthlyIncomePaid = incomeWhere
+    ? (db.all(
+        sql`SELECT substr(o.occurrence_date, 1, 7) AS month, o.receiver_membership_id AS id,
+                   SUM(o.amount_minor) AS total
+            FROM income_occurrences o WHERE ${incomeWhere}
+            GROUP BY substr(o.occurrence_date, 1, 7), o.receiver_membership_id`
+      ) as unknown as { month: string; id: string; total: number }[])
+    : [];
+
+  const monthlyIncomeShare = incomeWhere
+    ? (db.all(
+        sql`SELECT substr(o.occurrence_date, 1, 7) AS month, s.membership_id AS id,
+                   SUM(s.share_minor) AS total
+            FROM income_shares s JOIN income_occurrences o ON o.id = s.occurrence_id
+            WHERE ${incomeWhere}
+            GROUP BY substr(o.occurrence_date, 1, 7), s.membership_id`
+      ) as unknown as { month: string; id: string; total: number }[])
+    : [];
+
+  const boundsRow = incomeWhere
+    ? (db.all(
+        sql`SELECT MIN(substr(d, 1, 7)) AS minMonth, MAX(substr(d, 1, 7)) AS maxMonth FROM (
+              SELECT e.expense_date AS d FROM expenses e WHERE ${where}
+              UNION ALL
+              SELECT o.occurrence_date AS d FROM income_occurrences o WHERE ${incomeWhere}
+            )`
+      )[0] as unknown as { minMonth: string | null; maxMonth: string | null } | undefined)
+    : (db.all(
+        sql`SELECT MIN(substr(e.expense_date, 1, 7)) AS minMonth,
+                   MAX(substr(e.expense_date, 1, 7)) AS maxMonth
+            FROM expenses e WHERE ${where}`
+      )[0] as unknown as { minMonth: string | null; maxMonth: string | null } | undefined);
 
   const rangeStart = filter.from ? filter.from.slice(0, 7) : boundsRow?.minMonth ?? null;
   const rangeEnd = filter.to ? filter.to.slice(0, 7) : boundsRow?.maxMonth ?? null;
@@ -96,14 +140,28 @@ export function getDashboard(
 
   // Simple lookup helpers keep the aggregation readable and avoid nested optional chains.
   const paidLookup = new Map(monthlyPaid.map((row) => [`${row.month}|${row.id}`, Number(row.total)]));
+  for (const row of monthlyIncomePaid) {
+    const key = `${row.month}|${row.id}`;
+    paidLookup.set(key, (paidLookup.get(key) ?? 0) - Number(row.total));
+  }
   const shareLookup = new Map(
     monthlyShare.map((row) => [`${row.month}|${row.id}`, Number(row.total)])
   );
+  for (const row of monthlyIncomeShare) {
+    const key = `${row.month}|${row.id}`;
+    shareLookup.set(key, (shareLookup.get(key) ?? 0) - Number(row.total));
+  }
+  const monthlyIncomeTotal = new Map<string, number>();
+  for (const row of monthlyIncomePaid) {
+    monthlyIncomeTotal.set(row.month, (monthlyIncomeTotal.get(row.month) ?? 0) + Number(row.total));
+  }
 
-  const familySpendMinor = months.map((month) =>
-    monthlyPaid
-      .filter((row) => row.month === month)
-      .reduce((sum, row) => sum + Number(row.total), 0)
+  const familySpendMinor = months.map(
+    (month) =>
+      monthlyPaid
+        .filter((row) => row.month === month)
+        .reduce((sum, row) => sum + Number(row.total), 0) -
+      (monthlyIncomeTotal.get(month) ?? 0)
   );
 
   const trendMembers: DashboardTrendMember[] = balances.members.map((member) => {

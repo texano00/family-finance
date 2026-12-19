@@ -38,7 +38,9 @@ export default async function ExpensesPage({
       ? t("expenses.oneTime")
       : kind === "recurring"
         ? t("expenses.recurring")
-        : t("expenses.mortgage");
+        : kind === "income"
+          ? t("expenses.income")
+          : t("expenses.mortgage");
 
   return (
     <div className="space-y-6">
@@ -93,6 +95,7 @@ export default async function ExpensesPage({
             <option value="one_time">{t("expenses.oneTime")}</option>
             <option value="recurring">{t("expenses.recurring")}</option>
             <option value="mortgage_installment">{t("expenses.mortgage")}</option>
+            <option value="income">{t("expenses.income")}</option>
           </select>
         </label>
         <button
@@ -128,18 +131,30 @@ export default async function ExpensesPage({
                     <td className="py-3 pr-3">
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                          expense.kind === "one_time"
+                          expense.kind === "income"
                             ? "bg-emerald-50 text-emerald-700"
-                            : expense.kind === "recurring"
-                              ? "bg-sky-50 text-sky-700"
-                              : "bg-violet-50 text-violet-700"
+                            : expense.kind === "one_time"
+                              ? "bg-indigo-50 text-indigo-700"
+                              : expense.kind === "recurring"
+                                ? "bg-sky-50 text-sky-700"
+                                : "bg-violet-50 text-violet-700"
                         }`}
                       >
                         {kindLabel(expense.kind)}
                       </span>
+                      {expense.source === "enipenitude" ? (
+                        <span className="ml-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-700">
+                          {t("expenses.enipenitudeBadge")}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="py-3 pr-3">{expense.payerName}</td>
-                    <td className="py-3 pr-3 text-right tabular-nums">
+                    <td
+                      className={`py-3 pr-3 text-right tabular-nums ${
+                        expense.kind === "income" ? "font-medium text-emerald-600" : ""
+                      }`}
+                    >
+                      {expense.kind === "income" ? "+ " : ""}
                       {formatMoney(expense.amountMinor, expense.currency, locale)}
                     </td>
                     <td className="py-3 pr-3 text-right text-xs text-slate-600">
@@ -152,7 +167,7 @@ export default async function ExpensesPage({
                     </td>
                     <td className="py-3">
                       <div className="flex flex-wrap items-center justify-end gap-3 text-xs">
-                        {expense.kind === "one_time" ? (
+                        {expense.kind === "one_time" && expense.source === "manual" ? (
                           <>
                             <Link
                               className="font-medium text-indigo-700 hover:text-indigo-900"
@@ -170,6 +185,22 @@ export default async function ExpensesPage({
                               </ConfirmButton>
                             </form>
                           </>
+                        ) : expense.source === "enipenitude" ? (
+                          <a
+                            className="font-medium text-amber-700 hover:text-amber-900"
+                            href={`/api/expenses/${expense.id}/invoice`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {t("expenses.viewPdf")}
+                          </a>
+                        ) : expense.kind === "income" ? (
+                          <Link
+                            className="text-slate-500 hover:text-slate-800"
+                            href="/income"
+                          >
+                            {t("expenses.managedByIncome")}
+                          </Link>
                         ) : expense.kind === "mortgage_installment" && expense.mortgageId ? (
                           <Link
                             className="text-slate-500 hover:text-slate-800"

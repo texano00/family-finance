@@ -12,7 +12,7 @@ function escapeCsv(value: string | number | null): string {
 export async function GET() {
   return handleRoute(async () => {
     const context = await requireFamily();
-    const rows = getDb().all(sql`
+    const expenseRows = getDb().all(sql`
       SELECT e.expense_date AS date, e.kind AS kind, e.description AS description,
              e.amount_minor AS amountMinor, e.currency AS currency,
              payer.display_name AS payer, member.display_name AS participant,
@@ -26,6 +26,25 @@ export async function GET() {
       WHERE e.family_id = ${context.membership.familyId}
       ORDER BY e.expense_date, e.created_at
     `) as unknown as Record<string, string | number>[];
+
+    const incomeRows = getDb().all(sql`
+      SELECT o.occurrence_date AS date, 'income' AS kind, o.description AS description,
+             o.amount_minor AS amountMinor, o.currency AS currency,
+             receiver.display_name AS payer, member.display_name AS participant,
+             s.share_minor AS shareMinor
+      FROM income_shares s
+      JOIN income_occurrences o ON o.id = s.occurrence_id
+      JOIN memberships rm ON rm.id = o.receiver_membership_id
+      JOIN users receiver ON receiver.id = rm.user_id
+      JOIN memberships m ON m.id = s.membership_id
+      JOIN users member ON member.id = m.user_id
+      WHERE o.family_id = ${context.membership.familyId}
+      ORDER BY o.occurrence_date, o.created_at
+    `) as unknown as Record<string, string | number>[];
+
+    const rows = [...expenseRows, ...incomeRows].sort((left, right) =>
+      String(left.date).localeCompare(String(right.date))
+    );
 
     const header = "date,kind,description,amount,currency,payer,participant,share";
     const lines = rows.map((row) =>

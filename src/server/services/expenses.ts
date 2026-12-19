@@ -1,7 +1,14 @@
 import { z } from "zod";
-import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
-import { expenseShares, expenses, memberships, users } from "@/server/db/schema";
+import {
+  expenseShares,
+  expenses,
+  incomeOccurrences,
+  incomeShares,
+  memberships,
+  users,
+} from "@/server/db/schema";
 import { uuidv7 } from "@/server/db/ids";
 import { HttpError } from "@/server/http/errors";
 import { assertActiveMembership, assertOwnedFamily } from "@/server/repositories/scoped";
@@ -49,6 +56,7 @@ export function createExpense(
         id: expenseId,
         familyId: context.familyId,
         kind: "one_time",
+        source: "manual",
         description: input.description,
         amountMinor: input.amountMinor,
         currency: context.currency,
@@ -94,7 +102,9 @@ export function updateExpense(
     .where(and(eq(expenses.id, expenseId), eq(expenses.familyId, context.familyId)))
     .get();
   if (!current) throw new HttpError(404, "NOT_FOUND");
-  if (current.kind !== "one_time") throw new HttpError(409, "KIND_NOT_EDITABLE");
+  if (current.kind !== "one_time" || current.source !== "manual") {
+    throw new HttpError(409, "KIND_NOT_EDITABLE");
+  }
 
   validateParticipants(db, context, input);
   const shares = computeShares(input.amountMinor, input.participants, input.split);
@@ -127,19 +137,27 @@ export function updateExpense(
 
 export function deleteExpense(db: AppDatabase, familyId: string, expenseId: string): void {
   const current = db
-    .select({ id: expenses.id, familyId: expenses.familyId, kind: expenses.kind })
+    .select({
+      id: expenses.id,
+      familyId: expenses.familyId,
+      kind: expenses.kind,
+      source: expenses.source,
+    })
     .from(expenses)
     .where(eq(expenses.id, expenseId))
     .get();
   if (!current) throw new HttpError(404, "NOT_FOUND");
   assertOwnedFamily(familyId, current.familyId);
-  if (current.kind !== "one_time") throw new HttpError(409, "KIND_NOT_EDITABLE");
+  if (current.kind !== "one_time" || current.source !== "manual") {
+    throw new HttpError(409, "KIND_NOT_EDITABLE");
+  }
   db.delete(expenses).where(eq(expenses.id, expenseId)).run();
 }
 
 export interface ExpenseWithShares {
   id: string;
   kind: string;
+  source: string;
   description: string;
   amountMinor: number;
   currency: string;
@@ -152,6 +170,7 @@ export interface ExpenseWithShares {
   principalPartMinor: number | null;
   interestPartMinor: number | null;
   payerOutlayMinor: number | null;
+  createdAt: string;
   shares: { membershipId: string; displayName: string; shareMinor: number }[];
 }
 
@@ -169,50 +188,110 @@ export function listExpenses(
   familyId: string,
   filters: ExpenseFilters = {}
 ): { expenses: ExpenseWithShares[]; total: number } {
-  const conditions = [eq(expenses.familyId, familyId)];
-  if (filters.from) conditions.push(gte(expenses.expenseDate, filters.from));
-  if (filters.to) conditions.push(lte(expenses.expenseDate, filters.to));
-  if (filters.kind) conditions.push(eq(expenses.kind, filters.kind));
-  if (filters.manualOnly) conditions.push(eq(expenses.kind, "one_time"));
-
   const page = Math.max(1, filters.page ?? 1);
   const size = Math.min(200, Math.max(1, filters.size ?? 50));
+  const includeExpenses = !filters.kind || filters.kind !== "income";
+  const includeIncome =
+    !filters.manualOnly && (!filters.kind || filters.kind === "income");
 
-  const baseRows = db
-    .select({
-      id: expenses.id,
-      kind: expenses.kind,
-      description: expenses.description,
-      amountMinor: expenses.amountMinor,
-      currency: expenses.currency,
-      expenseDate: expenses.expenseDate,
-      payerMembershipId: expenses.payerMembershipId,
-      payerName: users.displayName,
-      recurringGroupId: expenses.recurringGroupId,
-      mortgageId: expenses.mortgageId,
-      installmentIndex: expenses.installmentIndex,
-      principalPartMinor: expenses.principalPartMinor,
-      interestPartMinor: expenses.interestPartMinor,
-      payerOutlayMinor: expenses.payerOutlayMinor,
-    })
-    .from(expenses)
-    .innerJoin(memberships, eq(memberships.id, expenses.payerMembershipId))
-    .innerJoin(users, eq(users.id, memberships.userId))
-    .where(and(...conditions))
-    .orderBy(desc(expenses.expenseDate), desc(expenses.createdAt))
-    .limit(size)
-    .offset((page - 1) * size)
-    .all();
+  const expenseEntries: ExpenseWithShares[] = [];
+  if (includeExpenses) {
+    const conditions = [eq(expenses.familyId, familyId)];
+    if (filters.from) conditions.push(gte(expenses.expenseDate, filters.from));
+    if (filters.to) conditions.push(lte(expenses.expenseDate, filters.to));
+    if (filters.kind) conditions.push(eq(expenses.kind, filters.kind));
+    if (filters.manualOnly) {
+      conditions.push(eq(expenses.kind, "one_time"), eq(expenses.source, "manual"));
+    }
 
-  const totalRow = db
-    .select({ count: sql<number>`count(*)` })
-    .from(expenses)
-    .where(and(...conditions))
-    .get();
+    const rows = db
+      .select({
+        id: expenses.id,
+        kind: expenses.kind,
+        source: expenses.source,
+        description: expenses.description,
+        amountMinor: expenses.amountMinor,
+        currency: expenses.currency,
+        expenseDate: expenses.expenseDate,
+        payerMembershipId: expenses.payerMembershipId,
+        payerName: users.displayName,
+        recurringGroupId: expenses.recurringGroupId,
+        mortgageId: expenses.mortgageId,
+        installmentIndex: expenses.installmentIndex,
+        principalPartMinor: expenses.principalPartMinor,
+        interestPartMinor: expenses.interestPartMinor,
+        payerOutlayMinor: expenses.payerOutlayMinor,
+        createdAt: expenses.createdAt,
+      })
+      .from(expenses)
+      .innerJoin(memberships, eq(memberships.id, expenses.payerMembershipId))
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(and(...conditions))
+      .all();
 
-  const ids = baseRows.map((row) => row.id);
+    for (const row of rows) {
+      expenseEntries.push({ ...row, shares: [] });
+    }
+  }
+
+  const incomeEntries: ExpenseWithShares[] = [];
+  if (includeIncome) {
+    const conditions = [eq(incomeOccurrences.familyId, familyId)];
+    if (filters.from) conditions.push(gte(incomeOccurrences.occurrenceDate, filters.from));
+    if (filters.to) conditions.push(lte(incomeOccurrences.occurrenceDate, filters.to));
+
+    const rows = db
+      .select({
+        id: incomeOccurrences.id,
+        description: incomeOccurrences.description,
+        amountMinor: incomeOccurrences.amountMinor,
+        currency: incomeOccurrences.currency,
+        expenseDate: incomeOccurrences.occurrenceDate,
+        payerMembershipId: incomeOccurrences.receiverMembershipId,
+        payerName: users.displayName,
+        createdAt: incomeOccurrences.createdAt,
+      })
+      .from(incomeOccurrences)
+      .innerJoin(memberships, eq(memberships.id, incomeOccurrences.receiverMembershipId))
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(and(...conditions))
+      .all();
+
+    for (const row of rows) {
+      incomeEntries.push({
+        id: row.id,
+        kind: "income",
+        source: "income",
+        description: row.description,
+        amountMinor: row.amountMinor,
+        currency: row.currency,
+        expenseDate: row.expenseDate,
+        payerMembershipId: row.payerMembershipId,
+        payerName: row.payerName,
+        recurringGroupId: null,
+        mortgageId: null,
+        installmentIndex: null,
+        principalPartMinor: null,
+        interestPartMinor: null,
+        payerOutlayMinor: null,
+        createdAt: row.createdAt,
+        shares: [],
+      });
+    }
+  }
+
+  const combined = [...expenseEntries, ...incomeEntries].sort((left, right) => {
+    if (left.expenseDate !== right.expenseDate) return left.expenseDate < right.expenseDate ? 1 : -1;
+    if (left.createdAt !== right.createdAt) return left.createdAt < right.createdAt ? 1 : -1;
+    return left.id < right.id ? 1 : -1;
+  });
+  const total = combined.length;
+  const pageRows = combined.slice((page - 1) * size, page * size);
+  const expenseIds = pageRows.filter((row) => row.kind !== "income").map((row) => row.id);
+  const incomeIds = pageRows.filter((row) => row.kind === "income").map((row) => row.id);
+
   const shareRows =
-    ids.length > 0
+    expenseIds.length > 0
       ? db
           .select({
             expenseId: expenseShares.expenseId,
@@ -223,22 +302,47 @@ export function listExpenses(
           .from(expenseShares)
           .innerJoin(memberships, eq(memberships.id, expenseShares.membershipId))
           .innerJoin(users, eq(users.id, memberships.userId))
-          .where(inArray(expenseShares.expenseId, ids))
+          .where(inArray(expenseShares.expenseId, expenseIds))
+          .all()
+      : [];
+
+  const incomeShareRows =
+    incomeIds.length > 0
+      ? db
+          .select({
+            occurrenceId: incomeShares.occurrenceId,
+            membershipId: incomeShares.membershipId,
+            displayName: users.displayName,
+            shareMinor: incomeShares.shareMinor,
+          })
+          .from(incomeShares)
+          .innerJoin(memberships, eq(memberships.id, incomeShares.membershipId))
+          .innerJoin(users, eq(users.id, memberships.userId))
+          .where(inArray(incomeShares.occurrenceId, incomeIds))
           .all()
       : [];
 
   return {
-    expenses: baseRows.map((row) => ({
+    expenses: pageRows.map((row) => ({
       ...row,
-      shares: shareRows
-        .filter((share) => share.expenseId === row.id)
-        .map((share) => ({
-          membershipId: share.membershipId,
-          displayName: share.displayName,
-          shareMinor: share.shareMinor,
-        })),
+      shares:
+        row.kind === "income"
+          ? incomeShareRows
+              .filter((share) => share.occurrenceId === row.id)
+              .map((share) => ({
+                membershipId: share.membershipId,
+                displayName: share.displayName,
+                shareMinor: share.shareMinor,
+              }))
+          : shareRows
+              .filter((share) => share.expenseId === row.id)
+              .map((share) => ({
+                membershipId: share.membershipId,
+                displayName: share.displayName,
+                shareMinor: share.shareMinor,
+              })),
     })),
-    total: Number(totalRow?.count ?? 0),
+    total,
   };
 }
 
@@ -258,6 +362,7 @@ export function getExpense(
     .select({
       id: expenses.id,
       kind: expenses.kind,
+      source: expenses.source,
       description: expenses.description,
       amountMinor: expenses.amountMinor,
       currency: expenses.currency,
@@ -270,6 +375,7 @@ export function getExpense(
       principalPartMinor: expenses.principalPartMinor,
       interestPartMinor: expenses.interestPartMinor,
       payerOutlayMinor: expenses.payerOutlayMinor,
+      createdAt: expenses.createdAt,
     })
     .from(expenses)
     .innerJoin(memberships, eq(memberships.id, expenses.payerMembershipId))

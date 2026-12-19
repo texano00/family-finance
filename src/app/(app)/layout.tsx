@@ -9,11 +9,24 @@ import { TopNav } from "@/components/layout/TopNav";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, membership } = await requirePageFamily();
   const t = await getTranslations();
-  const links = [
-    { href: "/dashboard", label: t("nav.dashboard") },
-    { href: "/expenses", label: t("nav.expenses") },
-    { href: "/recurring", label: t("nav.recurring") },
-    { href: "/mortgage", label: t("nav.mortgage") },
+  const links = [{ href: "/dashboard", label: t("nav.dashboard") }];
+  const groups = [
+    {
+      key: "expenses",
+      label: t("nav.expenses"),
+      items: [
+        { href: "/expenses", label: t("nav.overview") },
+        { href: "/recurring", label: t("nav.recurring") },
+        { href: "/mortgage", label: t("nav.mortgage") },
+      ],
+    },
+    {
+      key: "income",
+      label: t("nav.income"),
+      items: [{ href: "/income", label: t("nav.incomeRecurring") }],
+    },
+  ];
+  const tailLinks = [
     { href: "/members", label: t("nav.members") },
     { href: "/settings", label: t("nav.settings") },
   ];
@@ -59,7 +72,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               </span>
             </span>
           </Link>
-          <TopNav links={links} />
+          <TopNav links={links} groups={groups} trailingLinks={tailLinks} />
           <div className="ml-auto flex items-center gap-2.5 text-sm text-slate-600">
             <LanguageSwitcher />
             <span className="hidden items-center gap-2 sm:flex">
