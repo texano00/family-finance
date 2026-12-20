@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
 import {
   expenseShares,
@@ -226,12 +226,7 @@ export function listExpenses(
       conditions.push(eq(expenses.kind, "one_time"), eq(expenses.source, "manual"));
     }
     if (filters.memberId) {
-      conditions.push(
-        sql`(${expenses.payerMembershipId} = ${filters.memberId} OR EXISTS (
-          SELECT 1 FROM expense_shares es
-          WHERE es.expense_id = ${expenses.id} AND es.membership_id = ${filters.memberId}
-        ))`
-      );
+      conditions.push(eq(expenses.payerMembershipId, filters.memberId));
     }
 
     const rows = db
@@ -271,12 +266,7 @@ export function listExpenses(
     if (filters.from) conditions.push(gte(incomeOccurrences.occurrenceDate, filters.from));
     if (filters.to) conditions.push(lte(incomeOccurrences.occurrenceDate, filters.to));
     if (filters.memberId) {
-      conditions.push(
-        sql`(${incomeOccurrences.receiverMembershipId} = ${filters.memberId} OR EXISTS (
-          SELECT 1 FROM income_shares ins
-          WHERE ins.occurrence_id = ${incomeOccurrences.id} AND ins.membership_id = ${filters.memberId}
-        ))`
-      );
+      conditions.push(eq(incomeOccurrences.receiverMembershipId, filters.memberId));
     }
 
     const rows = db

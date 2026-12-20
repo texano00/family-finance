@@ -164,11 +164,11 @@ describe("expenses", () => {
     );
   });
 
-  it("filters by member across payer, shares and income occurrences", () => {
+  it("filters by member using only the payer (or income receiver)", () => {
     const { family, context } = setup();
     const [ada, bob, cara] = family.members;
     createExpense(testDb.db, context, {
-      description: "Ada pays for Bob",
+      description: "Ada pays, Bob participates",
       amountMinor: 1000,
       expenseDate: "2026-01-10",
       payerMembershipId: ada.membershipId,
@@ -194,12 +194,13 @@ describe("expenses", () => {
       startDate: "2026-01-15",
     });
 
+    const forAda = listExpenses(testDb.db, family.familyId, { memberId: ada.membershipId });
+    expect(forAda.total).toBe(1);
+    expect(forAda.expenses[0].description).toBe("Ada pays, Bob participates");
+
     const forBob = listExpenses(testDb.db, family.familyId, { memberId: bob.membershipId });
-    expect(forBob.total).toBe(2);
-    expect(forBob.expenses.map((expense) => expense.description).sort()).toEqual([
-      "Ada pays for Bob",
-      "Bonus",
-    ]);
+    expect(forBob.total).toBe(1);
+    expect(forBob.expenses[0].description).toBe("Bonus");
 
     const forCara = listExpenses(testDb.db, family.familyId, { memberId: cara.membershipId });
     expect(forCara.total).toBe(1);
@@ -260,11 +261,11 @@ describe("expenses", () => {
     expect(descriptions({ sort: "shares", dir: "desc" })).toEqual(["Charlie", "Alpha", "Bravo"]);
     expect(
       descriptions({
-        memberId: cara.membershipId,
+        memberId: ada.membershipId,
         sort: "amount",
         dir: "desc",
       })
-    ).toEqual(["Alpha", "Charlie"]);
+    ).toEqual(["Charlie", "Bravo"]);
   });
 
   it("rejects expenses for inactive participants", () => {
