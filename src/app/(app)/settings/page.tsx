@@ -6,6 +6,7 @@ import { getCoopalleanzaConfig } from "@/server/services/coopalleanza";
 import { getEniplenitudeConfig } from "@/server/services/eniplenitude";
 import { Card, ErrorBanner } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CoopSessionHelp } from "@/components/ui/coop-session-help";
 import { Field, Input, Select } from "@/components/ui/field";
 import { formatAppVersion, getAppVersion } from "@/lib/version";
 import {
@@ -294,21 +295,27 @@ export default async function SettingsPage({
               />
             </Field>
           </div>
-          <Field
-            label={t("settings.coopSession")}
-            hint={
-              coopConfig?.hasSession
-                ? t("settings.coopSessionKeep")
-                : t("settings.coopSessionHint")
-            }
-          >
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="coop-session" className="text-sm font-medium text-slate-700">
+                {t("settings.coopSession")}
+              </label>
+              <CoopSessionHelp />
+            </div>
             <textarea
+              id="coop-session"
               name="session"
               rows={4}
+              aria-describedby="coop-session-hint"
               className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
-              placeholder='[{"name":"JSESSIONID","value":"..."}] oppure JSESSIONID=...; loginToken=...'
+              placeholder={t("settings.coopSessionPlaceholder")}
             />
-          </Field>
+            <p id="coop-session-hint" className="text-xs leading-relaxed text-slate-500">
+              {coopConfig?.hasSession
+                ? t("settings.coopSessionKeep")
+                : t("settings.coopSessionHint")}
+            </p>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t("settings.enipenitudeFrequency")}>
               <Select name="coopFrequency" defaultValue={coopConfig?.frequency ?? "daily"}>
