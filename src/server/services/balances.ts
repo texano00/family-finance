@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
 import { todayISO } from "@/lib/dates";
+import { gravatarUrl } from "@/lib/avatar";
 
 export interface BalanceFilter {
   from?: string;
@@ -11,6 +12,7 @@ export interface BalanceFilter {
 export interface MemberBalance {
   membershipId: string;
   displayName: string;
+  avatarUrl: string;
   paidMinor: number;
   owedMinor: number;
   netMinor: number;
@@ -89,10 +91,10 @@ export function getBalances(
     : [];
 
   const memberRows = db.all(
-    sql`SELECT m.id AS id, u.display_name AS displayName, m.status AS status
+    sql`SELECT m.id AS id, u.display_name AS displayName, u.email AS email, m.status AS status
         FROM memberships m JOIN users u ON u.id = m.user_id
         WHERE m.family_id = ${familyId} ORDER BY m.joined_at ASC`
-  ) as unknown as { id: string; displayName: string; status: string }[];
+  ) as unknown as { id: string; displayName: string; email: string; status: string }[];
 
   const paid = new Map(paidRows.map((row) => [row.id, Number(row.total)]));
   for (const row of incomePaidRows) {
@@ -110,6 +112,7 @@ export function getBalances(
     return {
       membershipId: row.id,
       displayName: row.displayName,
+      avatarUrl: gravatarUrl(row.email, 80),
       paidMinor,
       owedMinor,
       netMinor: paidMinor - owedMinor,
@@ -123,6 +126,7 @@ export function getBalances(
       members.push({
         membershipId: id,
         displayName: "Former member",
+        avatarUrl: "",
         paidMinor,
         owedMinor: owed.get(id) ?? 0,
         netMinor: paidMinor - (owed.get(id) ?? 0),

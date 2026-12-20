@@ -33,51 +33,53 @@ export default async function RecurringPage({
         {groups.length === 0 ? (
           <p className="text-sm text-slate-600">{t("recurring.empty")}</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-slate-600">
-                <th className="py-2">{t("recurring.description")}</th>
-                <th className="py-2">{t("recurring.frequency")}</th>
-                <th className="py-2">{t("recurring.window")}</th>
-                <th className="py-2 text-right">{t("recurring.amount")}</th>
-                <th className="py-2 text-right">{t("recurring.occurrences")}</th>
-                <th className="py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map((group) => (
-                <tr key={group.id} className="border-b border-slate-100">
-                  <td className="py-2">{group.description}</td>
-                  <td className="py-2">
-                    {group.frequency === "weekly"
-                      ? t("recurring.weekly")
-                      : group.frequency === "monthly"
-                        ? t("recurring.monthly")
-                        : t("recurring.yearly")}
-                  </td>
-                  <td className="py-2 text-xs">
-                    {group.startDate} → {group.endDate}
-                  </td>
-                  <td className="py-2 text-right">
-                    {formatMoney(group.amountMinor, group.currency, locale)}
-                  </td>
-                  <td className="py-2 text-right">{group.occurrences}</td>
-                  <td className="py-2 text-right">
-                    {group.canceledAt ? (
-                      <span className="text-xs text-slate-500">{t("recurring.canceled")}</span>
-                    ) : (
-                      <form action={cancelRecurringAction}>
-                        <input type="hidden" name="groupId" value={group.id} />
-                        <button className="text-xs underline" type="submit">
-                          {t("recurring.cancelFuture")}
-                        </button>
-                      </form>
-                    )}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-slate-600">
+                  <th className="py-2">{t("recurring.description")}</th>
+                  <th className="py-2">{t("recurring.frequency")}</th>
+                  <th className="py-2">{t("recurring.window")}</th>
+                  <th className="py-2 text-right">{t("recurring.amount")}</th>
+                  <th className="py-2 text-right">{t("recurring.occurrences")}</th>
+                  <th className="py-2" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {groups.map((group) => (
+                  <tr key={group.id} className="border-b border-slate-100">
+                    <td className="py-2">{group.description}</td>
+                    <td className="py-2">
+                      {group.frequency === "weekly"
+                        ? t("recurring.weekly")
+                        : group.frequency === "monthly"
+                          ? t("recurring.monthly")
+                          : t("recurring.yearly")}
+                    </td>
+                    <td className="py-2 text-xs">
+                      {group.startDate} → {group.endDate}
+                    </td>
+                    <td className="py-2 text-right">
+                      {formatMoney(group.amountMinor, group.currency, locale)}
+                    </td>
+                    <td className="py-2 text-right">{group.occurrences}</td>
+                    <td className="py-2 text-right">
+                      {group.canceledAt ? (
+                        <span className="text-xs text-slate-500">{t("recurring.canceled")}</span>
+                      ) : (
+                        <form action={cancelRecurringAction}>
+                          <input type="hidden" name="groupId" value={group.id} />
+                          <button className="text-xs underline" type="submit">
+                            {t("recurring.cancelFuture")}
+                          </button>
+                        </form>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
 

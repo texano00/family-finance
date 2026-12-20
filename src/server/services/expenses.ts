@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
 import {
   expenseShares,
@@ -154,6 +154,24 @@ export function deleteExpense(db: AppDatabase, familyId: string, expenseId: stri
   db.delete(expenses).where(eq(expenses.id, expenseId)).run();
 }
 
+export const EXPENSE_SORTS = [
+  "date",
+  "description",
+  "kind",
+  "payer",
+  "amount",
+  "shares",
+] as const;
+
+export function isExpenseSort(value: string | undefined): value is ExpenseSort {
+  return (
+    typeof value === "string" &&
+    (EXPENSE_SORTS as readonly string[]).includes(value)
+  );
+}
+
+export type ExpenseSort = (typeof EXPENSE_SORTS)[number];
+
 export interface ExpenseWithShares {
   id: string;
   kind: string;
@@ -164,6 +182,7 @@ export interface ExpenseWithShares {
   expenseDate: string;
   payerMembershipId: string;
   payerName: string;
+  payerEmail: string;
   recurringGroupId: string | null;
   mortgageId: string | null;
   installmentIndex: number | null;
@@ -179,6 +198,9 @@ export interface ExpenseFilters {
   to?: string;
   kind?: string;
   manualOnly?: boolean;
+  memberId?: string;
+  sort?: string;
+  dir?: string;
   page?: number;
   size?: number;
 }
@@ -203,6 +225,14 @@ export function listExpenses(
     if (filters.manualOnly) {
       conditions.push(eq(expenses.kind, "one_time"), eq(expenses.source, "manual"));
     }
+    if (filters.memberId) {
+      conditions.push(
+        sql`(${expenses.payerMembershipId} = ${filters.memberId} OR EXISTS (
+          SELECT 1 FROM expense_shares es
+          WHERE es.expense_id = ${expenses.id} AND es.membership_id = ${filters.memberId}
+        ))`
+      );
+    }
 
     const rows = db
       .select({
@@ -215,6 +245,7 @@ export function listExpenses(
         expenseDate: expenses.expenseDate,
         payerMembershipId: expenses.payerMembershipId,
         payerName: users.displayName,
+        payerEmail: users.email,
         recurringGroupId: expenses.recurringGroupId,
         mortgageId: expenses.mortgageId,
         installmentIndex: expenses.installmentIndex,
@@ -239,6 +270,14 @@ export function listExpenses(
     const conditions = [eq(incomeOccurrences.familyId, familyId)];
     if (filters.from) conditions.push(gte(incomeOccurrences.occurrenceDate, filters.from));
     if (filters.to) conditions.push(lte(incomeOccurrences.occurrenceDate, filters.to));
+    if (filters.memberId) {
+      conditions.push(
+        sql`(${incomeOccurrences.receiverMembershipId} = ${filters.memberId} OR EXISTS (
+          SELECT 1 FROM income_shares ins
+          WHERE ins.occurrence_id = ${incomeOccurrences.id} AND ins.membership_id = ${filters.memberId}
+        ))`
+      );
+    }
 
     const rows = db
       .select({
@@ -249,6 +288,7 @@ export function listExpenses(
         expenseDate: incomeOccurrences.occurrenceDate,
         payerMembershipId: incomeOccurrences.receiverMembershipId,
         payerName: users.displayName,
+        payerEmail: users.email,
         createdAt: incomeOccurrences.createdAt,
       })
       .from(incomeOccurrences)
@@ -268,6 +308,7 @@ export function listExpenses(
         expenseDate: row.expenseDate,
         payerMembershipId: row.payerMembershipId,
         payerName: row.payerName,
+        payerEmail: row.payerEmail,
         recurringGroupId: null,
         mortgageId: null,
         installmentIndex: null,
@@ -280,7 +321,61 @@ export function listExpenses(
     }
   }
 
-  const combined = [...expenseEntries, ...incomeEntries].sort((left, right) => {
+  const sortKey: ExpenseSort = isExpenseSort(filters.sort) ? filters.sort : "date";
+  const direction = filters.dir === "asc" ? 1 : filters.dir === "desc" ? -1 : sortKey === "date" ? -1 : 1;
+  const combinedRaw = [...expenseEntries, ...incomeEntries];
+  const shareCounts = new Map<string, number>();
+  if (sortKey === "shares") {
+    const expenseIds = combinedRaw.filter((row) => row.kind !== "income").map((row) => row.id);
+    const incomeIds = combinedRaw.filter((row) => row.kind === "income").map((row) => row.id);
+    if (expenseIds.length > 0) {
+      const rows = db
+        .select({ id: expenseShares.expenseId })
+        .from(expenseShares)
+        .where(inArray(expenseShares.expenseId, expenseIds))
+        .all();
+      for (const row of rows) {
+        shareCounts.set(row.id, (shareCounts.get(row.id) ?? 0) + 1);
+      }
+    }
+    if (incomeIds.length > 0) {
+      const rows = db
+        .select({ id: incomeShares.occurrenceId })
+        .from(incomeShares)
+        .where(inArray(incomeShares.occurrenceId, incomeIds))
+        .all();
+      for (const row of rows) {
+        shareCounts.set(row.id, (shareCounts.get(row.id) ?? 0) + 1);
+      }
+    }
+  }
+  const combined = combinedRaw.sort((left, right) => {
+    let difference = 0;
+    switch (sortKey) {
+      case "date":
+        difference = left.expenseDate.localeCompare(right.expenseDate);
+        break;
+      case "description":
+        difference = left.description.localeCompare(right.description, undefined, {
+          sensitivity: "base",
+        });
+        break;
+      case "kind":
+        difference = left.kind.localeCompare(right.kind);
+        break;
+      case "payer":
+        difference = left.payerName.localeCompare(right.payerName, undefined, {
+          sensitivity: "base",
+        });
+        break;
+      case "amount":
+        difference = left.amountMinor - right.amountMinor;
+        break;
+      case "shares":
+        difference = (shareCounts.get(left.id) ?? 0) - (shareCounts.get(right.id) ?? 0);
+        break;
+    }
+    if (difference !== 0) return difference * direction;
     if (left.expenseDate !== right.expenseDate) return left.expenseDate < right.expenseDate ? 1 : -1;
     if (left.createdAt !== right.createdAt) return left.createdAt < right.createdAt ? 1 : -1;
     return left.id < right.id ? 1 : -1;
@@ -369,6 +464,7 @@ export function getExpense(
       expenseDate: expenses.expenseDate,
       payerMembershipId: expenses.payerMembershipId,
       payerName: users.displayName,
+      payerEmail: users.email,
       recurringGroupId: expenses.recurringGroupId,
       mortgageId: expenses.mortgageId,
       installmentIndex: expenses.installmentIndex,

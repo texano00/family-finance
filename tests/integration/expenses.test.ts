@@ -8,6 +8,7 @@ import {
   updateExpense,
 } from "@/server/services/expenses";
 import { getBalances } from "@/server/services/balances";
+import { createIncome } from "@/server/services/income";
 import { createRecurring } from "@/server/services/recurring";
 
 let testDb: TestDatabase;
@@ -161,6 +162,109 @@ describe("expenses", () => {
     expect(() => deleteExpense(testDb.db, family.familyId, generated.id)).toThrow(
       "KIND_NOT_EDITABLE"
     );
+  });
+
+  it("filters by member across payer, shares and income occurrences", () => {
+    const { family, context } = setup();
+    const [ada, bob, cara] = family.members;
+    createExpense(testDb.db, context, {
+      description: "Ada pays for Bob",
+      amountMinor: 1000,
+      expenseDate: "2026-01-10",
+      payerMembershipId: ada.membershipId,
+      participants: [ada.membershipId, bob.membershipId],
+      split: { mode: "equal" },
+    });
+    createExpense(testDb.db, context, {
+      description: "Cara solo",
+      amountMinor: 2000,
+      expenseDate: "2026-01-11",
+      payerMembershipId: cara.membershipId,
+      participants: [cara.membershipId],
+      split: { mode: "equal" },
+    });
+    createIncome(testDb.db, context, {
+      kind: "one_time",
+      description: "Bonus",
+      amountMinor: 500,
+      receiverMembershipId: bob.membershipId,
+      participants: [ada.membershipId, bob.membershipId],
+      split: { mode: "equal" },
+      frequency: "monthly",
+      startDate: "2026-01-15",
+    });
+
+    const forBob = listExpenses(testDb.db, family.familyId, { memberId: bob.membershipId });
+    expect(forBob.total).toBe(2);
+    expect(forBob.expenses.map((expense) => expense.description).sort()).toEqual([
+      "Ada pays for Bob",
+      "Bonus",
+    ]);
+
+    const forCara = listExpenses(testDb.db, family.familyId, { memberId: cara.membershipId });
+    expect(forCara.total).toBe(1);
+    expect(forCara.expenses[0].description).toBe("Cara solo");
+  });
+
+  it("sorts by every sortable column after filtering", () => {
+    const { family, context } = setup();
+    const [ada, bob, cara] = family.members;
+    createExpense(testDb.db, context, {
+      description: "Charlie",
+      amountMinor: 2000,
+      expenseDate: "2026-03-10",
+      payerMembershipId: ada.membershipId,
+      participants: [ada.membershipId, bob.membershipId, cara.membershipId],
+      split: { mode: "equal" },
+    });
+    createExpense(testDb.db, context, {
+      description: "Alpha",
+      amountMinor: 3000,
+      expenseDate: "2026-02-10",
+      payerMembershipId: bob.membershipId,
+      participants: [bob.membershipId, cara.membershipId],
+      split: { mode: "equal" },
+    });
+    createExpense(testDb.db, context, {
+      description: "Bravo",
+      amountMinor: 1000,
+      expenseDate: "2026-01-10",
+      payerMembershipId: ada.membershipId,
+      participants: [ada.membershipId, bob.membershipId],
+      split: { mode: "equal" },
+    });
+
+    const descriptions = (filters: Parameters<typeof listExpenses>[2]) =>
+      listExpenses(testDb.db, family.familyId, filters).expenses.map(
+        (expense) => expense.description
+      );
+
+    expect(descriptions({ sort: "date", dir: "asc" })).toEqual(["Bravo", "Alpha", "Charlie"]);
+    expect(descriptions({ sort: "date", dir: "desc" })).toEqual(["Charlie", "Alpha", "Bravo"]);
+    expect(descriptions({ sort: "description", dir: "asc" })).toEqual([
+      "Alpha",
+      "Bravo",
+      "Charlie",
+    ]);
+    expect(descriptions({ sort: "description", dir: "desc" })).toEqual([
+      "Charlie",
+      "Bravo",
+      "Alpha",
+    ]);
+    expect(descriptions({ sort: "kind", dir: "asc" })).toEqual(["Charlie", "Alpha", "Bravo"]);
+    expect(descriptions({ sort: "payer", dir: "asc" })).toEqual(["Charlie", "Bravo", "Alpha"]);
+    expect(descriptions({ sort: "payer", dir: "desc" })).toEqual(["Alpha", "Charlie", "Bravo"]);
+    expect(descriptions({ sort: "amount", dir: "asc" })).toEqual(["Bravo", "Charlie", "Alpha"]);
+    expect(descriptions({ sort: "amount", dir: "desc" })).toEqual(["Alpha", "Charlie", "Bravo"]);
+    expect(descriptions({ sort: "shares", dir: "asc" })).toEqual(["Alpha", "Bravo", "Charlie"]);
+    expect(descriptions({ sort: "shares", dir: "desc" })).toEqual(["Charlie", "Alpha", "Bravo"]);
+    expect(
+      descriptions({
+        memberId: cara.membershipId,
+        sort: "amount",
+        dir: "desc",
+      })
+    ).toEqual(["Alpha", "Charlie"]);
   });
 
   it("rejects expenses for inactive participants", () => {

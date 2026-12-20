@@ -37,7 +37,7 @@ export function LanguageSwitcher() {
           onClick={() => change(language)}
           disabled={pending && language === current}
           aria-pressed={current === language}
-          className={`rounded border px-2 py-1 uppercase ${
+          className={`rounded border px-1.5 py-0.5 uppercase sm:px-2 sm:py-1 ${
             current === language
               ? "border-slate-900 bg-slate-900 text-white"
               : "border-slate-300 bg-white text-slate-700"

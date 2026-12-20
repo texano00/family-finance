@@ -10,7 +10,7 @@ export function Card({
   actions?: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_14px_36px_-18px_rgba(15,23,42,0.18)] backdrop-blur-sm sm:p-6">
+    <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_14px_36px_-18px_rgba(15,23,42,0.18)] backdrop-blur-sm sm:p-6">
       {title ? (
         <header className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-base font-semibold tracking-tight text-slate-900">{title}</h2>

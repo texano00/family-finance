@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, type TestDatabase } from "../setup";
 import { contextFor, seedFamily } from "../factory";
 import { createExpense } from "@/server/services/expenses";
+import { createIncome } from "@/server/services/income";
 import { getDashboard } from "@/server/services/dashboard";
 
 let testDb: TestDatabase;
@@ -58,6 +59,24 @@ describe("dashboard", () => {
     const dashboard = getDashboard(testDb.db, family.familyId, family.currency);
     const oneTime = dashboard.byKind.find((row) => row.kind === "one_time");
     expect(oneTime?.amountMinor).toBe(4000);
+  });
+
+  it("exposes monthly expense and income series for comparison", () => {
+    const { family, ada, bob } = setup();
+    createIncome(testDb.db, contextFor(family.familyId, family.currency, ada), {
+      kind: "one_time",
+      description: "Bonus",
+      amountMinor: 1000,
+      receiverMembershipId: ada.membershipId,
+      participants: [ada.membershipId, bob.membershipId],
+      split: { mode: "equal" },
+      frequency: "monthly",
+      startDate: "2026-02-15",
+    });
+    const dashboard = getDashboard(testDb.db, family.familyId, family.currency);
+    expect(dashboard.trend.familyExpenseMinor).toEqual([1000, 3000]);
+    expect(dashboard.trend.familyIncomeMinor).toEqual([0, 1000]);
+    expect(dashboard.trend.familySpendMinor).toEqual([1000, 2000]);
   });
 
   it("exposes monthly family and per-member trends with cumulative balances", () => {

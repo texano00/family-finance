@@ -6,6 +6,7 @@ import { getBalances, type BalanceFilter, type Balances } from "./balances";
 export interface DashboardTrendMember {
   membershipId: string;
   displayName: string;
+  avatarUrl: string;
   paidMinor: number[];
   shareMinor: number[];
   cumulativeNetMinor: number[];
@@ -14,6 +15,8 @@ export interface DashboardTrendMember {
 export interface DashboardTrend {
   months: string[];
   familySpendMinor: number[];
+  familyExpenseMinor: number[];
+  familyIncomeMinor: number[];
   members: DashboardTrendMember[];
 }
 
@@ -47,6 +50,7 @@ export interface DashboardResult {
   members: {
     membershipId: string;
     displayName: string;
+    avatarUrl: string;
     paidMinor: number;
     owedMinor: number;
     netMinor: number;
@@ -373,12 +377,14 @@ export function getDashboard(
     monthlyIncomeTotal.set(row.month, (monthlyIncomeTotal.get(row.month) ?? 0) + Number(row.total));
   }
 
-  const familySpendMinor = months.map(
-    (month) =>
-      monthlyPaid
-        .filter((row) => row.month === month)
-        .reduce((sum, row) => sum + Number(row.total), 0) -
-      (monthlyIncomeTotal.get(month) ?? 0)
+  const familyExpenseMinor = months.map((month) =>
+    monthlyPaid
+      .filter((row) => row.month === month)
+      .reduce((sum, row) => sum + Number(row.total), 0)
+  );
+  const familyIncomeMinor = months.map((month) => monthlyIncomeTotal.get(month) ?? 0);
+  const familySpendMinor = familyExpenseMinor.map(
+    (expense, index) => expense - (familyIncomeMinor[index] ?? 0)
   );
 
   const trendMembers: DashboardTrendMember[] = balances.members.map((member) => {
@@ -396,6 +402,7 @@ export function getDashboard(
     return {
       membershipId: member.membershipId,
       displayName: member.displayName,
+      avatarUrl: member.avatarUrl,
       paidMinor,
       shareMinor,
       cumulativeNetMinor,
@@ -405,6 +412,8 @@ export function getDashboard(
   const trend: DashboardTrend = {
     months,
     familySpendMinor,
+    familyExpenseMinor,
+    familyIncomeMinor,
     members: trendMembers,
   };
   const breakeven = buildBreakeven(
@@ -424,6 +433,7 @@ export function getDashboard(
       .map((member) => ({
         membershipId: member.membershipId,
         displayName: member.displayName,
+        avatarUrl: member.avatarUrl,
         paidMinor: member.paidMinor,
         owedMinor: member.owedMinor,
         netMinor: member.netMinor,

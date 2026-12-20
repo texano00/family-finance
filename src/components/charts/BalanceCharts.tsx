@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
+import { Avatar } from "@/components/ui/avatar";
 import {
   Area,
   AreaChart,
@@ -22,6 +23,7 @@ import {
 export interface ChartMember {
   membershipId: string;
   displayName: string;
+  avatarUrl: string;
   paidMinor: number;
   owedMinor: number;
   netMinor: number;
@@ -30,6 +32,7 @@ export interface ChartMember {
 export interface ChartTrendMember {
   membershipId: string;
   displayName: string;
+  avatarUrl: string;
   paidMinor: number[];
   shareMinor: number[];
   cumulativeNetMinor: number[];
@@ -38,6 +41,8 @@ export interface ChartTrendMember {
 export interface ChartTrend {
   months: string[];
   familySpendMinor: number[];
+  familyExpenseMinor: number[];
+  familyIncomeMinor: number[];
   members: ChartTrendMember[];
 }
 
@@ -190,6 +195,11 @@ export function BalanceCharts({
     month,
     spend: trend.familySpendMinor[index] / divisor,
   }));
+  const incomeExpenseData = trend.months.map((month, index) => ({
+    month,
+    expenses: (trend.familyExpenseMinor[index] ?? 0) / divisor,
+    income: (trend.familyIncomeMinor[index] ?? 0) / divisor,
+  }));
   const memberTrendData = trend.months.map((month, index) => {
     const point: Record<string, string | number> = { month };
     for (const member of trend.members) {
@@ -223,7 +233,7 @@ export function BalanceCharts({
           <h3 className="mb-3 text-sm font-semibold text-slate-800">
             {t("dashboard.familyTrend")}
           </h3>
-          <div className="h-72 w-full">
+          <div className="h-64 w-full sm:h-72">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={familyTrend} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
                 <defs>
@@ -250,6 +260,37 @@ export function BalanceCharts({
         </section>
       ) : null}
 
+      {incomeExpenseData.length > 0 ? (
+        <section>
+          <h3 className="mb-3 text-sm font-semibold text-slate-800">
+            {t("dashboard.incomeExpenseTitle")}
+          </h3>
+          <div className="h-64 w-full sm:h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={incomeExpenseData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="month" tick={{ fontSize: 12 }} minTickGap={28} />
+                <YAxis tick={{ fontSize: 12 }} />
+                <Tooltip formatter={tooltipFormatter} />
+                <Legend />
+                <Bar
+                  dataKey="expenses"
+                  name={t("dashboard.chartExpenses")}
+                  fill="#4f46e5"
+                  radius={[6, 6, 0, 0]}
+                />
+                <Bar
+                  dataKey="income"
+                  name={t("dashboard.chartIncome")}
+                  fill="#10b981"
+                  radius={[6, 6, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      ) : null}
+
       {trend.months.length > 0 && trend.members.length > 0 ? (
         <section>
           <h3 className="mb-1 text-sm font-semibold text-slate-800">
@@ -257,7 +298,7 @@ export function BalanceCharts({
           </h3>
           <p className="mb-3 text-xs text-slate-500">{t("dashboard.legendHint")}</p>
           {renderMemberLegend(trend.members)}
-          <div className="h-80 w-full">
+          <div className="h-72 w-full sm:h-80">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={memberTrendData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -289,7 +330,7 @@ export function BalanceCharts({
           </h3>
           <p className="mb-3 text-xs text-slate-500">{t("dashboard.legendHint")}</p>
           {renderMemberLegend(trend.members)}
-          <div className="h-80 w-full">
+          <div className="h-72 w-full sm:h-80">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={balanceTrendData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -348,7 +389,7 @@ export function BalanceCharts({
                 </div>
               ))}
           </div>
-          <div className="h-80 w-full">
+          <div className="h-72 w-full sm:h-80">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={breakevenData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -411,7 +452,7 @@ export function BalanceCharts({
           <h3 className="mb-3 text-sm font-semibold text-slate-800">
             {t("dashboard.expenseDistribution")}
           </h3>
-          <div className="h-72 w-full">
+          <div className="h-64 w-full sm:h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={paidOwed} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -428,7 +469,7 @@ export function BalanceCharts({
 
         <section>
           <h3 className="mb-3 text-sm font-semibold text-slate-800">{t("dashboard.chartNet")}</h3>
-          <div className="h-72 w-full">
+          <div className="h-64 w-full sm:h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={net} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -450,7 +491,7 @@ export function BalanceCharts({
       {kindData.length > 0 ? (
         <section>
           <h3 className="mb-3 text-sm font-semibold text-slate-800">{t("dashboard.byKindTitle")}</h3>
-          <div className="h-72 w-full">
+          <div className="h-64 w-full sm:h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={kindData} margin={{ top: 8, right: 12, bottom: 8, left: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -469,33 +510,40 @@ export function BalanceCharts({
         </section>
       ) : null}
 
-      <table className="w-full border-collapse text-sm">
-        <caption className="sr-only">{t("dashboard.balancesCaption")}</caption>
-        <thead>
-          <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
-            <th className="py-2">{t("dashboard.member")}</th>
-            <th className="py-2 text-right">{t("dashboard.paid")}</th>
-            <th className="py-2 text-right">{t("dashboard.share")}</th>
-            <th className="py-2 text-right">{t("dashboard.net")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {members.map((member) => (
-            <tr key={member.membershipId} className="border-b border-slate-100">
-              <td className="py-2 font-medium">{member.displayName}</td>
-              <td className="py-2 text-right tabular-nums">{format(member.paidMinor)}</td>
-              <td className="py-2 text-right tabular-nums">{format(member.owedMinor)}</td>
-              <td
-                className={`py-2 text-right font-medium tabular-nums ${
-                  member.netMinor >= 0 ? "text-emerald-600" : "text-rose-600"
-                }`}
-              >
-                {format(member.netMinor)}
-              </td>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[420px] border-collapse text-sm">
+          <caption className="sr-only">{t("dashboard.balancesCaption")}</caption>
+          <thead>
+            <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+              <th className="py-2">{t("dashboard.member")}</th>
+              <th className="py-2 text-right">{t("dashboard.paid")}</th>
+              <th className="py-2 text-right">{t("dashboard.share")}</th>
+              <th className="py-2 text-right">{t("dashboard.net")}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {members.map((member) => (
+              <tr key={member.membershipId} className="border-b border-slate-100">
+                <td className="py-2 font-medium">
+                  <span className="flex items-center gap-2">
+                    <Avatar name={member.displayName} src={member.avatarUrl} size={24} />
+                    <span>{member.displayName}</span>
+                  </span>
+                </td>
+                <td className="py-2 text-right tabular-nums">{format(member.paidMinor)}</td>
+                <td className="py-2 text-right tabular-nums">{format(member.owedMinor)}</td>
+                <td
+                  className={`py-2 text-right font-medium tabular-nums ${
+                    member.netMinor >= 0 ? "text-emerald-600" : "text-rose-600"
+                  }`}
+                >
+                  {format(member.netMinor)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

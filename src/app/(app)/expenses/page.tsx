@@ -2,10 +2,14 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getDb } from "@/server/db/client";
 import { requirePageFamily } from "@/server/page-context";
-import { listExpenses } from "@/server/services/expenses";
+import { isExpenseSort, listExpenses } from "@/server/services/expenses";
+import { listMembers } from "@/server/services/members";
 import { formatMoney } from "@/lib/money";
+import { resolveDateRange } from "@/lib/periods";
+import { gravatarUrl } from "@/lib/avatar";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/avatar";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { deleteExpenseAction } from "@/app/actions";
 
@@ -15,8 +19,12 @@ export default async function ExpensesPage({
   searchParams: Promise<{
     from?: string;
     to?: string;
+    period?: string;
+    member?: string;
     kind?: string;
     scope?: string;
+    sort?: string;
+    dir?: string;
     page?: string;
   }>;
 }) {
@@ -25,14 +33,69 @@ export default async function ExpensesPage({
   const locale = await getLocale();
   const params = await searchParams;
   const page = Number(params.page ?? 1);
+  const range = resolveDateRange(params.period, params.from, params.to);
+  const sortKey = isExpenseSort(params.sort) ? params.sort : "date";
+  const sortDir =
+    params.dir === "asc" || params.dir === "desc"
+      ? params.dir
+      : sortKey === "date"
+        ? "desc"
+        : "asc";
+  const members = listMembers(getDb(), membership.familyId).filter(
+    (member) => member.status === "active"
+  );
   const result = listExpenses(getDb(), membership.familyId, {
-    from: params.from,
-    to: params.to,
+    from: range.from,
+    to: range.to,
     kind: params.kind,
     manualOnly: params.scope === "manual",
+    memberId: params.member || undefined,
+    sort: sortKey,
+    dir: sortDir,
     page,
     size: 50,
   });
+  const buildHref = (overrides: Record<string, string | undefined>) => {
+    const values: Record<string, string | undefined> = {
+      from: params.from,
+      to: params.to,
+      period: params.period,
+      member: params.member,
+      scope: params.scope,
+      kind: params.kind,
+      sort: params.sort,
+      dir: params.dir,
+      ...overrides,
+    };
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(values)) {
+      if (value) search.set(key, value);
+    }
+    const query = search.toString();
+    return query ? `/expenses?${query}` : "/expenses";
+  };
+  const sortHeader = (key: string, label: string, alignRight = false) => {
+    const active = sortKey === key;
+    const nextDir = active && sortDir === "asc" ? "desc" : "asc";
+    return (
+      <th
+        scope="col"
+        aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+        className={`py-2 pr-3 ${alignRight ? "text-right" : ""}`}
+      >
+        <Link
+          href={buildHref({ sort: key, dir: nextDir })}
+          title={t("expenses.sortBy", { column: label })}
+          className="inline-flex items-center gap-1 whitespace-nowrap hover:text-slate-800"
+        >
+          {label}
+          <span aria-hidden="true" className={active ? "text-indigo-600" : "text-slate-300"}>
+            {active ? (sortDir === "asc" ? "↑" : "↓") : "↕"}
+          </span>
+        </Link>
+      </th>
+    );
+  };
   const kindLabel = (kind: string) =>
     kind === "one_time"
       ? t("expenses.oneTime")
@@ -54,14 +117,32 @@ export default async function ExpensesPage({
         <Button href="/expenses/new">{t("expenses.add")}</Button>
       </div>
 
-      <form className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-sm shadow-sm" method="get">
+      <form
+        className="grid gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 text-sm shadow-sm sm:flex sm:flex-wrap sm:items-end"
+        method="get"
+      >
+        <label className="space-y-1">
+          <span className="block text-xs font-medium text-slate-500">{t("period.label")}</span>
+          <select
+            name="period"
+            defaultValue={params.period ?? ""}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base sm:w-auto sm:text-sm"
+          >
+            <option value="">{t("period.all")}</option>
+            <option value="this_month">{t("period.thisMonth")}</option>
+            <option value="last_month">{t("period.lastMonth")}</option>
+            <option value="last_3_months">{t("period.last3Months")}</option>
+            <option value="this_year">{t("period.thisYear")}</option>
+            <option value="last_year">{t("period.lastYear")}</option>
+          </select>
+        </label>
         <label className="space-y-1">
           <span className="block text-xs font-medium text-slate-500">{t("expenses.from")}</span>
           <input
             type="date"
             name="from"
             defaultValue={params.from ?? ""}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base sm:w-auto sm:text-sm"
           />
         </label>
         <label className="space-y-1">
@@ -70,15 +151,30 @@ export default async function ExpensesPage({
             type="date"
             name="to"
             defaultValue={params.to ?? ""}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base sm:w-auto sm:text-sm"
           />
+        </label>
+        <label className="space-y-1">
+          <span className="block text-xs font-medium text-slate-500">{t("expenses.member")}</span>
+          <select
+            name="member"
+            defaultValue={params.member ?? ""}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base sm:w-auto sm:text-sm"
+          >
+            <option value="">{t("expenses.allMembers")}</option>
+            {members.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.displayName}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="space-y-1">
           <span className="block text-xs font-medium text-slate-500">{t("expenses.scope")}</span>
           <select
             name="scope"
             defaultValue={params.scope ?? ""}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base sm:w-auto sm:text-sm"
           >
             <option value="">{t("expenses.scopeAll")}</option>
             <option value="manual">{t("expenses.scopeManual")}</option>
@@ -89,7 +185,7 @@ export default async function ExpensesPage({
           <select
             name="kind"
             defaultValue={params.kind ?? ""}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base sm:w-auto sm:text-sm"
           >
             <option value="">{t("expenses.allKinds")}</option>
             <option value="one_time">{t("expenses.oneTime")}</option>
@@ -98,8 +194,10 @@ export default async function ExpensesPage({
             <option value="income">{t("expenses.income")}</option>
           </select>
         </label>
+        {params.sort ? <input type="hidden" name="sort" value={params.sort} /> : null}
+        {params.dir ? <input type="hidden" name="dir" value={params.dir} /> : null}
         <button
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700"
+          className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-700 sm:w-auto"
           type="submit"
         >
           {t("expenses.filter")}
@@ -110,17 +208,17 @@ export default async function ExpensesPage({
         {result.expenses.length === 0 ? (
           <p className="text-sm text-slate-500">{t("expenses.empty")}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div className="-mx-1 overflow-x-auto sm:mx-0">
+            <table className="w-full min-w-[760px] text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
-                  <th className="py-2 pr-3">{t("expenses.date")}</th>
-                  <th className="py-2 pr-3">{t("expenses.description")}</th>
-                  <th className="py-2 pr-3">{t("expenses.kind")}</th>
-                  <th className="py-2 pr-3">{t("expenses.payer")}</th>
-                  <th className="py-2 pr-3 text-right">{t("expenses.amount")}</th>
-                  <th className="py-2 pr-3 text-right">{t("expenses.shares")}</th>
-                  <th className="py-2 text-right">{t("common.actions")}</th>
+                  {sortHeader("date", t("expenses.date"))}
+                  {sortHeader("description", t("expenses.description"))}
+                  {sortHeader("kind", t("expenses.kind"))}
+                  {sortHeader("payer", t("expenses.payer"))}
+                  {sortHeader("amount", t("expenses.amount"), true)}
+                  {sortHeader("shares", t("expenses.shares"), true)}
+                  <th scope="col" className="py-2 text-right">{t("common.actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -150,7 +248,16 @@ export default async function ExpensesPage({
                         </span>
                       ) : null}
                     </td>
-                    <td className="py-3 pr-3">{expense.payerName}</td>
+                    <td className="py-3 pr-3">
+                      <span className="flex items-center gap-2">
+                        <Avatar
+                          name={expense.payerName}
+                          src={gravatarUrl(expense.payerEmail, 64)}
+                          size={24}
+                        />
+                        <span>{expense.payerName}</span>
+                      </span>
+                    </td>
                     <td
                       className={`py-3 pr-3 text-right tabular-nums ${
                         expense.kind === "income" ? "font-medium text-emerald-600" : ""

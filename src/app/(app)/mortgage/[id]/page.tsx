@@ -86,7 +86,7 @@ export default async function MortgageDetailPage({
             : ""}
         </p>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[700px] text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
                 <th className="py-2 pr-3">{t("mortgageDetail.index")}</th>
