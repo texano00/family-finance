@@ -240,11 +240,15 @@ export default async function ExpensesPage({
                       >
                         {kindLabel(expense.kind)}
                       </span>
-                      {expense.source === "enipenitude" || expense.source === "coopalleanza" ? (
+                      {expense.source === "enipenitude" ||
+                      expense.source === "coopalleanza" ||
+                      expense.source === "unipolmove" ? (
                         <span className="ml-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-700">
                           {expense.source === "enipenitude"
                             ? t("expenses.enipenitudeBadge")
-                            : t("expenses.coopBadge")}
+                            : expense.source === "coopalleanza"
+                              ? t("expenses.coopBadge")
+                              : t("expenses.unipolmoveBadge")}
                         </span>
                       ) : null}
                     </td>
@@ -294,7 +298,9 @@ export default async function ExpensesPage({
                               </ConfirmButton>
                             </form>
                           </>
-                        ) : expense.source === "enipenitude" || expense.source === "coopalleanza" ? (
+                        ) : expense.source === "enipenitude" ||
+                          expense.source === "coopalleanza" ||
+                          expense.source === "unipolmove" ? (
                           <a
                             className="font-medium text-amber-700 hover:text-amber-900"
                             href={`/api/expenses/${expense.id}/invoice`}

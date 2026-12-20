@@ -34,6 +34,10 @@ const files = fs
   .filter((file) => file.endsWith(".sql"))
   .sort();
 
+// Migrations that rebuild tables need foreign key enforcement disabled while the
+// statement runs (SQLite ignores PRAGMA foreign_keys changes inside a transaction).
+sqlite.pragma("foreign_keys = OFF");
+
 for (const file of files) {
   if (applied.has(file)) continue;
   const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
@@ -44,8 +48,13 @@ for (const file of files) {
       .run(file, new Date().toISOString());
   });
   run();
+  const violations = sqlite.pragma("foreign_key_check");
+  if (violations.length > 0) {
+    throw new Error(`foreign key check failed after ${file}: ${JSON.stringify(violations)}`);
+  }
   console.log(`applied ${file}`);
 }
 
+sqlite.pragma("foreign_keys = ON");
 sqlite.close();
 console.log("migrations up to date");

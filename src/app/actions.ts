@@ -17,6 +17,7 @@ import {
 } from "@/server/services/coopalleanza";
 import { createExpense, deleteExpense, updateExpense } from "@/server/services/expenses";
 import { saveEniplenitudeConfig, syncEniplenitude } from "@/server/services/eniplenitude";
+import { saveUnipolmoveConfig, syncUnipolmove } from "@/server/services/unipolmove";
 import { cancelIncome, createIncome } from "@/server/services/income";
 import { cancelRecurring, createRecurring } from "@/server/services/recurring";
 import {
@@ -528,5 +529,48 @@ export async function syncCoopalleanzaNowAction(_form: FormData): Promise<void> 
   revalidatePath("/dashboard");
   redirect(
     `/settings?coopSynced=1&coopImported=${result.imported}&coopSkipped=${result.skipped}`
+  );
+}
+
+export async function saveUnipolmoveConfigAction(form: FormData): Promise<void> {
+  const context = await familyContext("/settings");
+  const username = text(form, "unipolUsername");
+  const password = String(form.get("password") ?? "");
+  try {
+    saveUnipolmoveConfig(
+      getDb(),
+      {
+        familyId: context.membership!.familyId,
+        membershipId: context.membership!.membershipId,
+      },
+      {
+        ...(username ? { username } : {}),
+        ...(password.length > 0 ? { password } : {}),
+        enabled: form.get("unipolEnabled") === "on",
+        frequency: text(form, "unipolFrequency") || "daily",
+        payerMembershipId: text(form, "unipolPayerMembershipId"),
+        participants: form.getAll("unipolParticipants").map(String),
+      }
+    );
+  } catch (error) {
+    withError("/settings", error);
+  }
+  revalidatePath("/settings");
+  redirect("/settings?unipolSaved=1");
+}
+
+export async function syncUnipolmoveNowAction(_form: FormData): Promise<void> {
+  const context = await familyContext("/settings");
+  let result: Awaited<ReturnType<typeof syncUnipolmove>>;
+  try {
+    result = await syncUnipolmove(getDb(), context.membership!.familyId);
+  } catch (error) {
+    withError("/settings", error);
+  }
+  revalidatePath("/settings");
+  revalidatePath("/expenses");
+  revalidatePath("/dashboard");
+  redirect(
+    `/settings?unipolSynced=1&unipolImported=${result.imported}&unipolSkipped=${result.skipped}`
   );
 }

@@ -13,15 +13,16 @@ owes what, without sending financial data to a third-party cloud service.
    requests when you explicitly configure email delivery or one of the optional integrations.
 2. **Custom / unofficial integrations.** Real household bills often live behind provider portals
    that do not offer a public API. FamilyFinance includes unofficial, personal-use integrations for
-   **Eni Plenitude** electricity bills and **CoopAlleanza** supermarket receipts, so those expenses
-   can be ingested automatically into the same shared family ledger, with their original PDFs or
-   receipts one click away.
+   **Eni Plenitude** electricity bills, **CoopAlleanza** supermarket receipts and **UnipolMove**
+   toll-road invoices, so those expenses can be ingested automatically into the same shared family
+   ledger, with their original PDFs or receipts one click away.
 
 > [!WARNING]
-> The Eni Plenitude and CoopAlleanza integrations are **unofficial and not affiliated with, endorsed
-> by or supported by those companies**. They use provider web flows and endpoints that may change or
-> break at any time. Use them only with accounts you are allowed to access, and follow the
-> providers' terms of service. See [Custom integrations](#custom--unofficial-integrations) below.
+> The Eni Plenitude, CoopAlleanza and UnipolMove integrations are **unofficial and not affiliated
+> with, endorsed by or supported by those companies**. They use provider web flows and endpoints
+> that may change or break at any time. Use them only with accounts you are allowed to access, and
+> follow the providers' terms of service. See [Custom integrations](#custom--unofficial-integrations)
+> below.
 
 ## Screenshots
 
@@ -73,9 +74,9 @@ and a **View PDF** link.
 - **Balances and charts** — derived balances (verified to sum to zero), family and per-member
   trends, legend filtering, paid/share breakdowns and a breakeven forecast based on scheduled future
   entries.
-- **Custom integrations** — automatic ingestion of Eni Plenitude bills and CoopAlleanza receipts as
-  shared family expenses, with payer/participant configuration, background scheduling, manual sync
-  and stored PDFs.
+- **Custom integrations** — automatic ingestion of Eni Plenitude bills, CoopAlleanza receipts and
+  UnipolMove toll invoices as shared family expenses, with payer/participant configuration,
+  background scheduling, manual sync and stored PDFs.
 - **Own your data** — CSV transaction export, full SQLite database export, online SQLite backups and
   a health endpoint.
 - **English and Italian UI** — localized with `next-intl` and validated for catalog parity.
@@ -124,7 +125,17 @@ use case. They are designed for a single household running its own instance.
 - The session cookie is a sensitive credential. It is stored encrypted locally and never shared by
   FamilyFinance.
 
-Both integrations are **unofficial**. Provider pages, endpoints or anti-automation measures can
+### UnipolMove
+
+- Configure your UnipolMove username/password (or set `UNIPOLMOVE_USERNAME` and
+  `UNIPOLMOVE_PASSWORD` in the environment and leave the fields blank), update frequency, payer and
+  participants in **Settings**.
+- The integration logs in, reads your toll contract invoices and imports each new invoice as a
+  shared expense whose description carries the toll competence month. Each imported expense keeps
+  its original invoice PDF behind **View PDF**.
+- Credentials are encrypted locally with `SESSION_SECRET` and reused across syncs.
+
+All integrations are **unofficial**. Provider pages, endpoints or anti-automation measures can
 change without notice and may break a sync until the integration is updated. You are responsible
 for using your own accounts and for complying with the providers' terms.
 
@@ -156,6 +167,8 @@ SMTP, invitation emails are not sent; the member list shows a copyable invitatio
 | `SMTP_USER` | no | — | SMTP username |
 | `SMTP_PASSWORD` | no | — | SMTP password |
 | `SMTP_FROM` | no | — | Sender address |
+| `UNIPOLMOVE_USERNAME` | no | — | Default UnipolMove integration username |
+| `UNIPOLMOVE_PASSWORD` | no | — | Default UnipolMove integration password |
 | `PORT` | no | `3000` | Container listen port |
 | `HOSTNAME` | no | `0.0.0.0` | Container bind address |
 
@@ -222,9 +235,9 @@ npm run seed:demo           # 5 members and 5,000 expenses into an empty databas
   available and recent averages otherwise.
 - **Dashboard** — family and member spending series, balance evolution, paid/share bars, net
   position and breakeven projection are computed server-side and rendered with Recharts.
-- **Integrations and scheduler** — a Node-only background scheduler checks due Eni Plenitude and
-  CoopAlleanza syncs every few minutes. Syncs are idempotent, store provider identifiers and keep
-  original PDFs for inspection.
+- **Integrations and scheduler** — a Node-only background scheduler checks due Eni Plenitude,
+  CoopAlleanza and UnipolMove syncs every few minutes. Syncs are idempotent, store provider
+  identifiers and keep original PDFs for inspection.
 - **Exports and health** — `GET /api/export/transactions` returns CSV shares,
   `GET /api/export/database` returns a complete SQLite copy, and `GET /api/health` returns `200`
   when the database is readable.
@@ -254,12 +267,12 @@ npm test
 
 The test suite covers allocation, amortization, recurrence, balances, money formatting, i18n
 parity, authentication, households, expenses, income, mortgages, dashboard/breakeven calculations
-and both integration clients.
+and all integration clients.
 
 ## Disclaimer
 
 FamilyFinance is a personal, self-hosted project and is not financial advice. You are responsible
 for your own data, backups, server security, provider accounts and compliance with applicable terms
-and laws. Eni Plenitude, CoopAlleanza and any other third-party names are used only to identify the
-services accessed by the optional integrations; this project is not affiliated with or endorsed by
-them. Use the integrations at your own risk.
+and laws. Eni Plenitude, CoopAlleanza, UnipolMove and any other third-party names are used only to
+identify the services accessed by the optional integrations; this project is not affiliated with or
+endorsed by them. Use the integrations at your own risk.

@@ -373,3 +373,56 @@ export const coopalleanzaReceipts = sqliteTable(
     index("coopalleanza_receipts_expense_idx").on(table.expenseId),
   ]
 );
+
+export const unipolmoveConfigs = sqliteTable("unipolmove_configs", {
+  id: id(),
+  familyId: text("family_id")
+    .notNull()
+    .references(() => families.id, { onDelete: "cascade" }),
+  username: text("username").notNull(),
+  passwordEncrypted: text("password_encrypted").notNull(),
+  enabled: integer("enabled").notNull().default(0),
+  frequency: text("frequency").notNull().default("daily"),
+  payerMembershipId: text("payer_membership_id")
+    .notNull()
+    .references(() => memberships.id),
+  participantIdsJson: text("participant_ids_json").notNull(),
+  lastRunAt: text("last_run_at"),
+  lastStatus: text("last_status"),
+  lastError: text("last_error"),
+  lastImportedCount: integer("last_imported_count"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  updatedByMembershipId: text("updated_by_membership_id").references(() => memberships.id),
+});
+
+export const unipolmoveInvoices = sqliteTable(
+  "unipolmove_invoices",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    contractId: text("contract_id").notNull(),
+    invoiceNumber: text("invoice_number").notNull(),
+    idDocumento: text("id_documento"),
+    invoiceStatus: text("invoice_status"),
+    issueDate: text("issue_date"),
+    pdfGeneratedDate: text("pdf_generated_date"),
+    billingPeriod: text("billing_period"),
+    description: text("description").notNull(),
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull(),
+    expenseId: text("expense_id").references(() => expenses.id, { onDelete: "set null" }),
+    pdfFilename: text("pdf_filename"),
+    pdfBytes: blob("pdf_bytes", { mode: "buffer" }),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("unipolmove_invoices_family_invoice_unique").on(
+      table.familyId,
+      table.invoiceNumber
+    ),
+    index("unipolmove_invoices_expense_idx").on(table.expenseId),
+  ]
+);

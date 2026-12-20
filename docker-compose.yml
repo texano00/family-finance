@@ -14,6 +14,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      UNIPOLMOVE_USERNAME: ${UNIPOLMOVE_USERNAME:-}
+      UNIPOLMOVE_PASSWORD: ${UNIPOLMOVE_PASSWORD:-}
     volumes:
       - personal-finance-data:/data
     healthcheck:

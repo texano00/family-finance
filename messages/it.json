@@ -117,6 +117,7 @@
     "income": "Entrata",
     "enipenitudeBadge": "Eni Plenitude",
     "coopBadge": "Coop Alleanza",
+    "unipolmoveBadge": "UnipolMove",
     "viewPdf": "Vedi PDF",
     "from": "Dal",
     "to": "Al",
@@ -357,7 +358,16 @@
     "coopSave": "Salva integrazione CoopAlleanza",
     "coopForceNow": "Forza aggiornamento CoopAlleanza ora",
     "coopSaved": "Integrazione CoopAlleanza salvata.",
-    "coopSynced": "Sincronizzazione CoopAlleanza completata: {imported} nuovi scontrini importati, {skipped} già presenti."
+    "coopSynced": "Sincronizzazione CoopAlleanza completata: {imported} nuovi scontrini importati, {skipped} già presenti.",
+    "unipolmoveTitle": "Integrazione UnipolMove",
+    "unipolmoveText": "Collega il tuo account UnipolMove per importare automaticamente le fatture del pedaggio come spese condivise di famiglia. Ogni fattura mantiene il PDF originale e le credenziali sono salvate in forma cifrata con il segreto dell'applicazione.",
+    "unipolmoveEnvHint": "Se username o password vengono lasciati vuoti, vengono usate le variabili d'ambiente UNIPOLMOVE_USERNAME e UNIPOLMOVE_PASSWORD.",
+    "unipolmovePasswordEnvHint": "Lascia vuoto per usare UNIPOLMOVE_PASSWORD dall'ambiente.",
+    "unipolmovePdfHint": "Ogni fattura importata include il mese di competenza del pedaggio nella descrizione e un link \"Vedi PDF\" nella panoramica spese.",
+    "unipolmoveSave": "Salva integrazione UnipolMove",
+    "unipolmoveForceNow": "Forza aggiornamento UnipolMove ora",
+    "unipolmoveSaved": "Integrazione UnipolMove salvata.",
+    "unipolmoveSynced": "Sincronizzazione UnipolMove completata: {imported} nuove fatture importate, {skipped} già presenti."
   },
   "status": {
     "pending": "in attesa",
@@ -406,6 +416,11 @@
     "COOP_SESSION_EXPIRED": "Sessione CoopAlleanza scaduta. Incolla cookie di sessione freschi e riprova.",
     "COOP_NOT_CONFIGURED": "Configura prima l'integrazione CoopAlleanza.",
     "COOP_SYNC_FAILED": "Sincronizzazione CoopAlleanza fallita. Controlla la sessione e l'ultimo errore.",
+    "UNIPOLMOVE_USERNAME_REQUIRED": "Inserisci lo username di UnipolMove.",
+    "UNIPOLMOVE_PASSWORD_REQUIRED": "Inserisci la password di UnipolMove.",
+    "UNIPOLMOVE_NOT_CONFIGURED": "Configura prima l'integrazione UnipolMove.",
+    "UNIPOLMOVE_LOGIN_FAILED": "Accesso a UnipolMove fallito. Controlla username e password.",
+    "UNIPOLMOVE_SYNC_FAILED": "Sincronizzazione UnipolMove fallita. Controlla credenziali e ultimo errore.",
     "PDF_NOT_AVAILABLE": "Il PDF della fattura non è disponibile.",
     "VALIDATION_FAILED": "Controlla i campi."
   },

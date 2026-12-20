@@ -1,6 +1,7 @@
 import { getDb } from "@/server/db/client";
 import { runDueCoopalleanzaSyncs } from "@/server/services/coopalleanza";
 import { runDueEniplenitudeSyncs } from "@/server/services/eniplenitude";
+import { runDueUnipolmoveSyncs } from "@/server/services/unipolmove";
 
 const globalScheduler = globalThis as unknown as {
   __eniplenitudeScheduler?: ReturnType<typeof setInterval>;
@@ -21,6 +22,11 @@ export function startEniplenitudeScheduler(): void {
       await runDueCoopalleanzaSyncs(getDb());
     } catch (error) {
       console.error("CoopAlleanza scheduler tick failed", error);
+    }
+    try {
+      await runDueUnipolmoveSyncs(getDb());
+    } catch (error) {
+      console.error("UnipolMove scheduler tick failed", error);
     }
   };
 

@@ -36,8 +36,13 @@ export default tseslint.config(
         process: "readonly",
         console: "readonly",
         URL: "readonly",
+        URLSearchParams: "readonly",
+        Headers: "readonly",
+        AbortSignal: "readonly",
         fetch: "readonly",
         TextEncoder: "readonly",
+        Buffer: "readonly",
+        crypto: "readonly",
       },
     },
   }

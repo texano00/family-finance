@@ -4,6 +4,7 @@ import { handleRoute, HttpError } from "@/server/http/errors";
 import { requireFamily } from "@/server/auth/guards";
 import { getCoopalleanzaReceiptForExpense } from "@/server/services/coopalleanza";
 import { getEniplenitudeBillForExpense } from "@/server/services/eniplenitude";
+import { getUnipolmoveInvoiceForExpense } from "@/server/services/unipolmove";
 
 export async function GET(
   _request: Request,
@@ -16,13 +17,24 @@ export async function GET(
     const coopReceipt = eniBill
       ? null
       : getCoopalleanzaReceiptForExpense(getDb(), context.membership.familyId, id);
-    const pdfBytes = eniBill?.pdfBytes ?? coopReceipt?.pdfBytes ?? null;
+    const unipolInvoice =
+      eniBill || coopReceipt
+        ? null
+        : getUnipolmoveInvoiceForExpense(getDb(), context.membership.familyId, id);
+    const pdfBytes =
+      eniBill?.pdfBytes ?? coopReceipt?.pdfBytes ?? unipolInvoice?.pdfBytes ?? null;
+    const fallbackName = eniBill
+      ? `fattura-${eniBill.billNumber}.pdf`
+      : coopReceipt
+        ? `scontrino-${coopReceipt.receiptId}.pdf`
+        : `pedaggio-${unipolInvoice?.invoiceNumber ?? id}.pdf`;
     const filename = (
       eniBill?.pdfFilename ??
       coopReceipt?.pdfFilename ??
-      (eniBill ? `fattura-${eniBill.billNumber}.pdf` : `scontrino-${id}.pdf`)
+      unipolInvoice?.pdfFilename ??
+      fallbackName
     ).replace(/"/g, "");
-    if (!eniBill && !coopReceipt) throw new HttpError(404, "NOT_FOUND");
+    if (!eniBill && !coopReceipt && !unipolInvoice) throw new HttpError(404, "NOT_FOUND");
     if (!pdfBytes) throw new HttpError(404, "PDF_NOT_AVAILABLE");
     return new NextResponse(new Uint8Array(pdfBytes), {
       headers: {

@@ -46,7 +46,9 @@ export default async function EditExpensePage({
         <Card title={t("expenseEdit.notEditableTitle")}>
           <p className="mb-4 text-sm text-slate-600">{t("expenseEdit.notEditableBody")}</p>
           <div className="flex flex-wrap gap-3">
-            {expense.source === "enipenitude" || expense.source === "coopalleanza" ? (
+            {expense.source === "enipenitude" ||
+            expense.source === "coopalleanza" ||
+            expense.source === "unipolmove" ? (
               <a
                 className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500"
                 href={`/api/expenses/${expense.id}/invoice`}

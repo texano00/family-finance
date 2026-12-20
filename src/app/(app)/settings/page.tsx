@@ -4,16 +4,20 @@ import { requirePageFamily } from "@/server/page-context";
 import { listMembers } from "@/server/services/members";
 import { getCoopalleanzaConfig } from "@/server/services/coopalleanza";
 import { getEniplenitudeConfig } from "@/server/services/eniplenitude";
+import { getUnipolmoveConfig } from "@/server/services/unipolmove";
 import { Card, ErrorBanner } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CollapsibleCard } from "@/components/ui/collapsible-card";
 import { CoopSessionHelp } from "@/components/ui/coop-session-help";
 import { Field, Input, Select } from "@/components/ui/field";
 import { formatAppVersion, getAppVersion } from "@/lib/version";
 import {
   saveCoopalleanzaConfigAction,
   saveEniplenitudeConfigAction,
+  saveUnipolmoveConfigAction,
   syncCoopalleanzaNowAction,
   syncEniplenitudeNowAction,
+  syncUnipolmoveNowAction,
 } from "@/app/actions";
 
 export default async function SettingsPage({
@@ -29,6 +33,10 @@ export default async function SettingsPage({
     coopSynced?: string;
     coopImported?: string;
     coopSkipped?: string;
+    unipolSaved?: string;
+    unipolSynced?: string;
+    unipolImported?: string;
+    unipolSkipped?: string;
   }>;
 }) {
   const { user, membership } = await requirePageFamily();
@@ -40,6 +48,9 @@ export default async function SettingsPage({
   );
   const config = getEniplenitudeConfig(getDb(), membership.familyId);
   const coopConfig = getCoopalleanzaConfig(getDb(), membership.familyId);
+  const unipolConfig = getUnipolmoveConfig(getDb(), membership.familyId);
+  const unipolEnvUsername = (process.env.UNIPOLMOVE_USERNAME ?? "").trim();
+  const unipolEnvPasswordAvailable = Boolean(process.env.UNIPOLMOVE_PASSWORD);
   const frequencyLabel = (value: string) =>
     value === "hourly"
       ? t("settings.enipenitudeFrequencyHourly")
@@ -84,6 +95,19 @@ export default async function SettingsPage({
           })}
         </p>
       ) : null}
+      {params.unipolSaved === "1" ? (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {t("settings.unipolmoveSaved")}
+        </p>
+      ) : null}
+      {params.unipolSynced === "1" ? (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {t("settings.unipolmoveSynced", {
+            imported: params.unipolImported ?? "0",
+            skipped: params.unipolSkipped ?? "0",
+          })}
+        </p>
+      ) : null}
 
       <Card title={t("settings.family")}>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
@@ -113,7 +137,10 @@ export default async function SettingsPage({
         <p className="mt-4 text-xs text-slate-500">{t("settings.outOfScope")}</p>
       </Card>
 
-      <Card title={t("settings.enipenitudeTitle")}>
+      <CollapsibleCard
+        title={t("settings.enipenitudeTitle")}
+        defaultOpen={params.integration === "saved" || params.synced === "1"}
+      >
         <p className="mb-4 text-sm text-slate-600">{t("settings.enipenitudeText")}</p>
         {config ? (
           <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm">
@@ -231,9 +258,12 @@ export default async function SettingsPage({
             </button>
           </form>
         ) : null}
-      </Card>
+      </CollapsibleCard>
 
-      <Card title={t("settings.coopTitle")}>
+      <CollapsibleCard
+        title={t("settings.coopTitle")}
+        defaultOpen={params.coopSaved === "1" || params.coopSynced === "1"}
+      >
         <p className="mb-4 text-sm text-slate-600">{t("settings.coopText")}</p>
         {coopConfig ? (
           <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm">
@@ -388,7 +418,149 @@ export default async function SettingsPage({
             </button>
           </form>
         ) : null}
-      </Card>
+      </CollapsibleCard>
+
+      <CollapsibleCard
+        title={t("settings.unipolmoveTitle")}
+        defaultOpen={params.unipolSaved === "1" || params.unipolSynced === "1"}
+      >
+        <p className="mb-4 text-sm text-slate-600">{t("settings.unipolmoveText")}</p>
+        {unipolConfig ? (
+          <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <p>
+                <span className="text-slate-500">{t("settings.enipenitudeLastRun")}: </span>
+                <span className="font-medium">
+                  {unipolConfig.lastRunAt ?? t("settings.enipenitudeNever")}
+                </span>
+              </p>
+              <p>
+                <span className="text-slate-500">{t("settings.enipenitudeStatus")}: </span>
+                <span className="font-medium">{unipolConfig.lastStatus ?? "—"}</span>
+              </p>
+              <p>
+                <span className="text-slate-500">{t("settings.enipenitudeFrequency")}: </span>
+                <span className="font-medium">{frequencyLabel(unipolConfig.frequency)}</span>
+              </p>
+              <p>
+                <span className="text-slate-500">{t("settings.enipenitudeImported")}: </span>
+                <span className="font-medium">{unipolConfig.lastImportedCount ?? 0}</span>
+              </p>
+            </div>
+            {unipolConfig.lastError ? (
+              <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {unipolConfig.lastError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <form action={saveUnipolmoveConfigAction} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("settings.enipenitudeUsername")}>
+              <Input
+                name="unipolUsername"
+                type="text"
+                required={!unipolConfig && !unipolEnvUsername}
+                autoComplete="username"
+                defaultValue={unipolConfig?.username ?? unipolEnvUsername}
+              />
+            </Field>
+            <Field
+              label={t("settings.enipenitudePassword")}
+              hint={
+                unipolConfig?.hasPassword
+                  ? t("settings.enipenitudePasswordKeep")
+                  : unipolEnvPasswordAvailable
+                    ? t("settings.unipolmovePasswordEnvHint")
+                    : undefined
+              }
+            >
+              <Input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required={!unipolConfig && !unipolEnvPasswordAvailable}
+                placeholder={unipolConfig?.hasPassword ? "••••••••" : undefined}
+              />
+            </Field>
+          </div>
+          {unipolEnvUsername || unipolEnvPasswordAvailable ? (
+            <p className="text-xs text-slate-500">{t("settings.unipolmoveEnvHint")}</p>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("settings.enipenitudeFrequency")}>
+              <Select name="unipolFrequency" defaultValue={unipolConfig?.frequency ?? "daily"}>
+                <option value="hourly">{t("settings.enipenitudeFrequencyHourly")}</option>
+                <option value="daily">{t("settings.enipenitudeFrequencyDaily")}</option>
+                <option value="weekly">{t("settings.enipenitudeFrequencyWeekly")}</option>
+                <option value="monthly">{t("settings.enipenitudeFrequencyMonthly")}</option>
+              </Select>
+            </Field>
+            <label className="flex items-center gap-2 self-end rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm">
+              <input
+                type="checkbox"
+                name="unipolEnabled"
+                defaultChecked={unipolConfig?.enabled ?? false}
+              />
+              <span className="font-medium text-slate-700">
+                {t("settings.enipenitudeEnabled")}
+              </span>
+            </label>
+          </div>
+          <Field label={t("settings.enipenitudePayer")} hint={t("settings.enipenitudePayerHint")}>
+            <Select
+              name="unipolPayerMembershipId"
+              required
+              defaultValue={unipolConfig?.payerMembershipId ?? membership.membershipId}
+            >
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.displayName}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-slate-700">
+              {t("settings.enipenitudeParticipants")}
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {members.map((member) => (
+                <label
+                  key={member.id}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    name="unipolParticipants"
+                    value={member.id}
+                    defaultChecked={
+                      unipolConfig ? unipolConfig.participants.includes(member.id) : true
+                    }
+                  />
+                  {member.displayName}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <p className="text-xs text-slate-500">{t("settings.unipolmovePdfHint")}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button>{t("settings.unipolmoveSave")}</Button>
+          </div>
+        </form>
+
+        {unipolConfig ? (
+          <form action={syncUnipolmoveNowAction} className="mt-4 border-t border-slate-100 pt-4">
+            <button
+              className="inline-flex items-center justify-center rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800 transition hover:bg-amber-100"
+              type="submit"
+            >
+              {t("settings.unipolmoveForceNow")}
+            </button>
+          </form>
+        ) : null}
+      </CollapsibleCard>
 
       <Card title={t("settings.exportTitle")}>
         <p className="mb-4 text-sm text-slate-600">{t("settings.exportText")}</p>

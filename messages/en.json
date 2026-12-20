@@ -117,6 +117,7 @@
     "income": "Income",
     "enipenitudeBadge": "Eni Plenitude",
     "coopBadge": "Coop Alleanza",
+    "unipolmoveBadge": "UnipolMove",
     "viewPdf": "View PDF",
     "from": "From",
     "to": "To",
@@ -357,7 +358,16 @@
     "coopSave": "Save CoopAlleanza integration",
     "coopForceNow": "Force CoopAlleanza update now",
     "coopSaved": "CoopAlleanza integration saved.",
-    "coopSynced": "CoopAlleanza sync completed: {imported} new receipts imported, {skipped} already present."
+    "coopSynced": "CoopAlleanza sync completed: {imported} new receipts imported, {skipped} already present.",
+    "unipolmoveTitle": "UnipolMove integration",
+    "unipolmoveText": "Connect your UnipolMove account to import toll-road invoices as shared family expenses. Each invoice keeps its original PDF and credentials are stored encrypted with the application secret.",
+    "unipolmoveEnvHint": "If username or password are left blank, the UNIPOLMOVE_USERNAME and UNIPOLMOVE_PASSWORD environment variables are used.",
+    "unipolmovePasswordEnvHint": "Leave blank to use UNIPOLMOVE_PASSWORD from the environment.",
+    "unipolmovePdfHint": "Each imported invoice includes the toll competence month in the description and a \"View PDF\" link in the expense overview.",
+    "unipolmoveSave": "Save UnipolMove integration",
+    "unipolmoveForceNow": "Force UnipolMove update now",
+    "unipolmoveSaved": "UnipolMove integration saved.",
+    "unipolmoveSynced": "UnipolMove sync completed: {imported} new invoices imported, {skipped} already present."
   },
   "status": {
     "pending": "pending",
@@ -406,6 +416,11 @@
     "COOP_SESSION_EXPIRED": "CoopAlleanza session expired. Paste fresh session cookies and retry.",
     "COOP_NOT_CONFIGURED": "Configure the CoopAlleanza integration first.",
     "COOP_SYNC_FAILED": "CoopAlleanza sync failed. Check the session and the last error.",
+    "UNIPOLMOVE_USERNAME_REQUIRED": "Enter the UnipolMove username.",
+    "UNIPOLMOVE_PASSWORD_REQUIRED": "Enter the UnipolMove password.",
+    "UNIPOLMOVE_NOT_CONFIGURED": "Configure the UnipolMove integration first.",
+    "UNIPOLMOVE_LOGIN_FAILED": "UnipolMove login failed. Check username and password.",
+    "UNIPOLMOVE_SYNC_FAILED": "UnipolMove sync failed. Check credentials and the last error.",
     "PDF_NOT_AVAILABLE": "The invoice PDF is not available.",
     "VALIDATION_FAILED": "Please check the fields."
   },
